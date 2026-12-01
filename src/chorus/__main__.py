@@ -1,7 +1,6 @@
 import argparse
 import json
 import os
-import subprocess
 from pathlib import Path
 from string import Template
 
@@ -16,7 +15,8 @@ def plan(path, environment=None):
     # The historical runtime pins these defaults; do not silently fake seed support.
     if (spec["train_seed"], spec["rollout_seed"]) != (1234, 42):
         raise ValueError("Non-default seeds require a separately validated runtime launcher.")
-    args = [Template(arg).substitute(environment) for arg in spec["args"]]
+    substitutions = {"OPD_HTTP_URL": "http://127.0.0.1:19090", **environment}
+    args = [Template(arg).substitute(substitutions) for arg in spec["args"]]
     return ["bash", str(ROOT / "third_party/slime" / spec["launcher"]), *args]
 
 
@@ -44,7 +44,22 @@ def main():
             parser.error("Missing deployment setting: " + name)
     if "--use-opd-relay" in command and not os.environ.get("OPD_HTTP_TOKEN"):
         parser.error("OPD_HTTP_TOKEN must be loaded from an external secret.")
-    subprocess.run(command, cwd=ROOT / "third_party/slime", check=True)
+    if not (Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()):
+        parser.error("Execute only inside a dedicated Docker/Podman training container.")
+    for name in ("EDA_SERVER", "EDA_REPO_DIR"):
+        if not os.environ.get(name):
+            parser.error("Missing deployment setting: " + name)
+    if os.environ["EDA_TRANSPORT"] == "sftp":
+        for name in ("EDA_SFTP_HOST", "EDA_SFTP_USER", "EDA_SFTP_KEY"):
+            if not os.environ.get(name):
+                parser.error("Missing deployment setting: " + name)
+        if not Path(os.environ["EDA_SFTP_KEY"]).is_file():
+            parser.error("EDA_SFTP_KEY must point to a mounted credential file.")
+    elif os.environ["EDA_TRANSPORT"] != "local":
+        parser.error("EDA_TRANSPORT must be local or sftp.")
+    os.chdir(ROOT / "third_party/slime")
+    # Replace this Python process: the inherited launcher cleans stale Python jobs.
+    os.execvpe(command[0], command, os.environ.copy())
 
 
 if __name__ == "__main__":

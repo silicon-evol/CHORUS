@@ -1,5 +1,5 @@
 {
-  "cpu_tests_passed": 12,
+  "cpu_tests_passed": 32,
   "python_syntax_files": 273,
   "shell_syntax_files": 95,
   "sensitive_pattern_findings": 0,
@@ -10,11 +10,24 @@
   "non_default_seed_support": false,
   "algorithm_extraction_complete": false,
   "pending": [
+    "complete training image build and runtime imports",
     "GPU and licensed EDA smoke",
-    "resolved image digest and runtime package lock",
+    "resolved training runtime package inventory",
     "data access and redistribution review",
     "CHORUS additions license approval"
   ],
   "fresh_recursive_clone_verified": true,
-  "editable_install_and_console_entry_verified": true
+  "editable_install_and_console_entry_verified": true,
+  "root_cpu_tests_passed": 27,
+  "inherited_algorithm_cpu_tests_passed": 5,
+  "cpu_docker_build_tested": true,
+  "cpu_docker_image_id": "sha256:474d05d6d8794ff4f4b1aace5185b95d649c81919334502ea578af3ec40d1382",
+  "cpu_docker_unit_tests_passed": 27,
+  "cpu_mock_network_disabled": true,
+  "cpu_mock_read_only": true,
+  "cpu_mock_no_nvidia_devices": true,
+  "training_image_build_status": "stopped-during-base-download-slow-network",
+  "sglang_patch_reference_check": "download-not-completed",
+  "training_base_digest_verified": true,
+  "gpu_used": false
 }

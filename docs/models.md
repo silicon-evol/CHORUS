@@ -7,6 +7,13 @@ Use scripts/download_model.py with a model suffix, --revision COMMIT and
 --output DIRECTORY. Verify SHA256SUMS after download. The models are at the
 repository root: do not pass step_999 or step_99 as a subfolder.
 
+Install the optional download dependency with pip install -e '.[models]'.
+Use the audited commit IDs in configs/models.json, not a floating main revision.
+The download helper now verifies every payload SHA, required metadata and the
+shard names referenced by the index. It does not run GPU inference, prove
+tensor semantics, or authenticate a manifest independently of its trusted
+repository revision.
+
 For fresh RL, initialize from the matching external SFT model, not the released
 RL checkpoint. To run reference OPD, use Stage2 RL as student and Stage0/1 RL
 as teachers. Stage labels mean initialization families. The released iteration

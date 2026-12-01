@@ -39,7 +39,7 @@
     "--opd-transport",
     "http",
     "--opd-http-url",
-    "http://127.0.0.1:19090",
+    "${OPD_HTTP_URL}",
     "--opd-timeout",
     "1200",
     "--opd-poll",

@@ -1,5 +1,17 @@
 # Reward-Gated OPD
 
+## Recommended isolation
+
+Use the [private-bridge deployment](deployment.md): student, worker and each
+teacher have separate PID namespaces. Set OPD_HTTP_URL=http://chorus-worker:19090.
+A worker inside the student container can be killed by the inherited cleanup.
+
+The legacy loopback notes below are not a complete network configuration for
+separate containers. Do not fix reachability by publishing Ray or teacher
+ports to the host/public network.
+
+## Legacy loopback notes
+
 Reference deployment: student on GPU0/1, Stage0 teacher GPU2 and Stage1 teacher
 GPU3. Teacher sampling and worker queues must be ready before student training.
 Ports are examples: bind to loopback or an authorized private interface only.

@@ -31,6 +31,7 @@ dataset access, and a real EDA adapter. See [installation](docs/installation.md)
 |---|---|
 | Understand the code boundaries | [Architecture](docs/architecture.md) |
 | Install and build | [Installation](docs/installation.md) |
+| Isolate Student, worker and teachers | [Deployment](docs/deployment.md) |
 | Prepare datasets | [Data](docs/data.md) |
 | Download model releases | [Models](docs/models.md) |
 | Run RL | [RL](docs/rl.md) |
@@ -39,6 +40,7 @@ dataset access, and a real EDA adapter. See [installation](docs/installation.md)
 | Integrate commercial EDA | [EDA adapter](docs/eda_adapter.md) |
 | Audit reproducibility | [Reproduction](docs/reproduction.md) |
 | Resolve failures | [Troubleshooting](docs/troubleshooting.md) |
+| Inspect CPU readiness and remaining blockers | [CPU review](docs/cpu_review.md) |
 
 ## Repository Boundary
 

@@ -34,6 +34,11 @@ shape checks. This mock neither executes RTL nor validates complete uncovered
 feedback or real simulator equivalence. Implement known-good and intentionally
 bad testbench integration cases using your own service.
 
+tests/test_local_eda_protocol.py also exercises the actual existing LocalTransport
+with temporary synthetic files: input publication, done-marker gating, failure
+preservation, malformed JSON, optional timing, and ephemeral cleanup. This is a
+client-protocol test, not a delivered commercial EDA server or simulator.
+
 The existing client calls transport.cleanup after fetching a result; its
 transport may remove queue copies. Preserve server-side audit artifacts outside
 ephemeral queue paths if retention is needed. A queue copy is not a permanent

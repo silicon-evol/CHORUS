@@ -3,14 +3,17 @@ import math
 
 
 def validate_result(result):
-    if not isinstance(result, dict) or not isinstance(result.get("status"), str):
+    if not isinstance(result, dict) or not isinstance(result.get("status"), str) or not result["status"]:
         raise ValueError("EDA result requires a string status")
     if result["status"] != "success":
         if not isinstance(result.get("err_msg"), str):
             raise ValueError("EDA failure requires err_msg")
         return result
-    summary = result.get("cov_info", {}).get("summary", [])
-    if not summary or not isinstance(summary[0], dict):
+    info = result.get("cov_info")
+    if not isinstance(info, dict):
+        raise ValueError("Successful EDA requires cov_info")
+    summary = info.get("summary")
+    if not isinstance(summary, list) or not summary or not isinstance(summary[0], dict):
         raise ValueError("Successful EDA requires a coverage summary")
     value = summary[0].get("Overall Average")
     if isinstance(value, bool) or not isinstance(value, (int, float)):

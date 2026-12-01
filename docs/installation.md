@@ -8,16 +8,26 @@ private GitHub repositories is required; CHORUS access alone is insufficient.
 3. Install the lightweight package: python -m pip install --no-deps -e .
 4. Run PYTHONPATH=src python -m unittest discover -s tests -v.
 5. Run python -m chorus mock-eda for a contract-only demonstration.
-6. Build the training image from this repository root:
+6. Optionally build the small CPU-only verification image, then the training
+   image from this repository root:
 
 ```bash
-docker build -f docker/Dockerfile -t chorus:local .
+docker build --target cpu-check -f docker/Dockerfile -t chorus:cpu-check .
+docker run --rm --network none --read-only --cap-drop ALL chorus:cpu-check
+docker build --target runtime -f docker/Dockerfile -t chorus:local .
 ```
 
-The base image is slimerl/slime:v0.2.4; SGLang receives the included per-position
-and IDs-only patches. The exact base-image digest and resolved GPU dependency
-lock still need capture on the intended GPU host. The image has not been built
-as part of CPU-only source packaging.
+The Linux/amd64 training base is slimerl/slime:v0.2.4, pinned by digest in
+Dockerfile and DEPENDENCIES.json. SGLang receives the included per-position
+and IDs-only patches. CUDA extensions are compiled on CPU with the default
+TORCH_CUDA_ARCH_LIST=9.0 (Hopper); this does not prove GPU execution.
+Pass another supported architecture at build time only for a reviewed target.
+MAX_JOBS=2 bounds compilation concurrency. See VALIDATION.json for actual
+build/import results; a package inventory is not a complete source/wheel lock.
+
+If your Docker installation has no buildx plugin, use DOCKER_BUILDKIT=0 before
+the build command. That uses Docker's deprecated legacy builder; installing
+buildx is preferred. Neither build command requires --gpus.
 
 Install a compatible NVIDIA driver and Container Toolkit on the host. Keep
 training inside a dedicated container. The inherited runtime launchers stop
@@ -26,3 +36,8 @@ Ray/SGLang processes and must never be run in another user's shared runtime.
 Mount model/data read-only, output writable, and only purpose-specific secrets
 read-only. Do not mount a personal SSH directory. The root image does not use
 the historical SSH-copy entrypoint. Configure EDA and credentials explicitly.
+
+Execution also requires CHORUS_DEDICATED_CONTAINER=1 and a recognized container
+marker, model/output settings, and complete EDA transport settings. The CLI
+replaces itself with Bash before the inherited cleanup runs; it does not
+launch a vulnerable parent Python process around the runtime launcher.

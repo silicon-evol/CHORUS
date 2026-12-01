@@ -36,3 +36,10 @@ class Contracts(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             p=Path(directory)/"config.json";p.write_text(json.dumps(spec))
             with self.assertRaises(ValueError):plan(p,{})
+
+    def test_private_worker_url_override(self):
+        root = Path(__file__).resolve().parents[1]
+        args = plan(root / "configs/opd_best_skip.json",
+                    {"TRAIN_DATASET": "train", "EVAL_DATASET": "eval",
+                     "RUN_NAMESPACE": "test", "OPD_HTTP_URL": "http://chorus-worker:19090"})
+        self.assertEqual(args[args.index("--opd-http-url") + 1], "http://chorus-worker:19090")

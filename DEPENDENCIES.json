@@ -11,6 +11,9 @@
       "commit": "1536bc31d8c12f964c07f60a37deaa7ff4ff5336"
     }
   ],
-  "base_image": "slimerl/slime:v0.2.4",
-  "image_digest_verified": false
+  "base_image": "slimerl/slime@sha256:ffdd54cdcd122412fec46aca6659a577da9d4f950bcf36ffc1d5b734231c8dea",
+  "image_digest_verified": true,
+  "base_image_tag": "slimerl/slime:v0.2.4",
+  "base_image_platform": "linux/amd64",
+  "cpu_check_image": "python@sha256:80f5d259a5969c86f6c92145d572de4a68c68e0edd28d4367dec0fb411b42af3"
 }
