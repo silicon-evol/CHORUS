@@ -25,5 +25,5 @@ assertion of a known clean upstream base commit. A minimal upstream diff and
 migration of algorithm plugins out of the runtime remain future work. Do not
 replace either submodule with upstream main or update it independently.
 
-No algorithm, reward, dataset order or training parameter was modified by this
-layout migration. Changed-file inventory is in MIGRATION.json.
+The patched runtime is part of the implementation, not an interchangeable
+vanilla Slime dependency. Keep its pinned version when running these recipes.

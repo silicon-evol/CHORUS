@@ -12,6 +12,5 @@ original experiment provenance. Record:
 
 The private HF releases identify four final models; they do not supply training
 data or native optimizer state. No paper metric is claimed reproduced by CPU
-tests. VALIDATION.json separates completed checks from GPU/image/EDA checks.
-All private dependency repositories need the same intended-reader access as
-CHORUS. Approve code/model/data licensing before a public release.
+tests. Ensure access to both pinned dependency repositories as well as the
+required models and data. Check their respective code/model/data license terms.

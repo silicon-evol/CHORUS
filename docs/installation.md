@@ -22,8 +22,9 @@ Dockerfile and DEPENDENCIES.json. SGLang receives the included per-position
 and IDs-only patches. CUDA extensions are compiled on CPU with the default
 TORCH_CUDA_ARCH_LIST=9.0 (Hopper); this does not prove GPU execution.
 Pass another supported architecture at build time only for a reviewed target.
-MAX_JOBS=2 bounds compilation concurrency. See VALIDATION.json for actual
-build/import results; a package inventory is not a complete source/wheel lock.
+MAX_JOBS=2 bounds compilation concurrency. The base image is digest-pinned;
+additional package installation is defined by Dockerfile, not a complete
+source/wheel hash lock.
 
 If your Docker installation has no buildx plugin, use DOCKER_BUILDKIT=0 before
 the build command. That uses Docker's deprecated legacy builder; installing

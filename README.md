@@ -3,8 +3,8 @@
 Coverage-driven testbench generation with agentic reinforcement learning and
 reward-gated on-policy distillation.
 
-This is the private modular release candidate. Commercial EDA is an external
-service: implement the [adapter contract](docs/eda_adapter.md) for your tool.
+Commercial EDA is an external service: implement the
+[adapter contract](docs/eda_adapter.md) for your tool.
 No simulator, license, model weights, datasets or credentials are bundled.
 
 ## Quick Start
@@ -40,8 +40,6 @@ dataset access, and a real EDA adapter. See [installation](docs/installation.md)
 | Integrate commercial EDA | [EDA adapter](docs/eda_adapter.md) |
 | Audit reproducibility | [Reproduction](docs/reproduction.md) |
 | Resolve failures | [Troubleshooting](docs/troubleshooting.md) |
-| Inspect CPU readiness and remaining blockers | [CPU review](docs/cpu_review.md) |
-| Audit implementation against the release plan | [Release audit](docs/release_audit.md) |
 
 ## Repository Boundary
 
@@ -55,11 +53,13 @@ Reference OPD uses a Stage 2 RL student and Stage 0/1 RL teachers. Stage names
 identify initialization families, not iteration numbers. Released RL models are
 step999; released OPD is step99.
 
-## Status
+## Requirements and Limitations
 
-Do not interpret this candidate as a tested end-to-end reproduction. Static,
-CPU and fresh-clone validation is recorded in VALIDATION.json. The training image
-also builds on a CPU host; GPU execution, real EDA and full experiments still
-require separate verification. Licensing of
-CHORUS-specific additions and data redistribution remains pending. All three
-GitHub repositories and model releases remain private.
+- Model and dataset access is separate from code access. An external EDA
+  service and compatible NVIDIA GPUs are required for training and evaluation.
+- CPU tests cover orchestration and protocol behavior, not GPU execution,
+  simulator integration or reproduction of paper results.
+- The reference launcher currently supports training seed1234 and rollout-order
+  seed42. Algorithm integration remains in the patched runtime.
+- CHORUS-specific licensing and data redistribution terms remain pending;
+  see [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

@@ -1,57 +1,58 @@
 # Reward-Gated OPD
 
-## Recommended isolation
+## Setup
 
-Use the [private-bridge deployment](deployment.md): student, worker and each
-teacher have separate PID namespaces. Set OPD_HTTP_URL=http://chorus-worker:19090.
-A worker inside the student container can be killed by the inherited cleanup.
+Follow the [deployment guide](deployment.md): student on GPU0/1, Stage0 teacher
+on GPU2, Stage1 teacher on GPU3, and a CPU worker in a separate container.
+Use one private bridge and separate PID namespaces. A worker in the student
+container can be killed by the inherited launcher's cleanup.
 
-The legacy loopback notes below are not a complete network configuration for
-separate containers. Do not fix reachability by publishing Ray or teacher
-ports to the host/public network.
+Verify the model exports and datasets, start both teachers, then start the
+worker. Confirm worker health, namespace and authentication before the student.
+Set OPD_HTTP_URL=http://chorus-worker:19090 and load the shared OPD HTTP
+credential externally. Do not publish Ray or teacher APIs on the host.
 
-## Legacy loopback notes
+## Launch
 
-Reference deployment: student on GPU0/1, Stage0 teacher GPU2 and Stage1 teacher
-GPU3. Teacher sampling and worker queues must be ready before student training.
-Ports are examples: bind to loopback or an authorized private interface only.
-
-1. Verify three model exports and data.
-2. Run third_party/slime/examples/agentic_cov/start-opd-teachers.sh with
-   OPD_TEACHER_IMAGE=chorus:local, OPD_TEACHER_MODEL_ROOT pointing to the teacher
-   directories stage0_step999 and stage1_step999, and GPU selectors 2 and 3.
-3. Start the runtime OPD worker in the runtime directory:
+Inside the prepared student container, preview the reference command:
 
 ```bash
-export OPD_QUEUE_TRANSPORT=http
-export OPD_NAMESPACE=$RUN_NAMESPACE
-export OPD_HTTP_BIND=127.0.0.1
-export OPD_HTTP_PORT=19090
-export OPD_LOCAL_XFER_DIR=/data/opd_queue
-export OPD_EDA_TIMEOUT=360
-export OPD_TEACHER_SCORE_POSITION_TOPK=1
-export OPD_EDA_SERVER=$EDA_SERVER
-export OPD_EDA_REPO_DIR=$EDA_REPO_DIR
-# Set OPD_TEACHERS_JSON with stage0/stage1 generate URLs and model paths.
-# Load OPD_HTTP_TOKEN from an external secret; share it with the student.
-python -m examples.agentic_cov.opd_worker
+python -m chorus plan configs/opd_best_skip.json
 ```
 
-Set OPD_TEACHERS_JSON as documented by the worker: each stage has url
-(http://127.0.0.1:18080/generate or :18081/generate) and model_path.
-A container's loopback is not the host's loopback: select a consistent private
-network topology and verify reachability. Do not expose Ray or teacher APIs publicly.
+During an authorized GPU allocation, start it with:
 
-Then run python -m chorus plan configs/opd_best_skip.json; --execute requires
-a dedicated student container. Reference defaults: 100 steps, interval50,
-batch2, n_student4, two rounds, teacher samples2+2, vopd_topk, posthoc K16,
-reward_gate, default gate_stat=best (no --opd-gate-stat), rejection action skip,
-Student job timeout1200s and Teacher EDA timeout360s.
+```bash
+CHORUS_DEDICATED_CONTAINER=1 python -m chorus plan configs/opd_best_skip.json --execute
+```
 
-Confirm actual runtime logs rather than assuming environment variables took
-effect. Invalid EDA/truncated responses are not valid negative gate examples.
-Report gate slots, accepted groups, eligible student samples and nonzero
-gradient steps separately. Four teacher candidates do not mean four servers.
+## Reference Configuration
 
-The 100-step example is not proof of a historical 1000-horizon/100-step stop
-recipe. Verify the original run's schedule when reproducing a published result.
+| Setting | Value |
+|---|---|
+| Student | Stage2 RL step999 |
+| Teachers | Stage0/Stage1 RL step999 |
+| Teacher candidates | 2 + 2 per prompt |
+| Training steps; save/eval interval | 100; 50 |
+| Prompt batch; student samples | 2; 4 per prompt |
+| Agentic rounds | 2 |
+| Routing; gate statistic; rejection | reward_gate; best; skip |
+| Objective; coefficient | vopd_topk; 1.0 |
+| Top-K; mode | 16; posthoc |
+| Student rollouts scored | Yes |
+| Student job timeout; teacher EDA timeout | 1200s; 360s |
+| Teacher context length | 65536 |
+
+The configuration relies on the runtime's default best gate statistic; it does
+not pass --opd-gate-stat. Four teacher candidates require two servers, not four.
+
+## Verification
+
+Confirm effective settings in runtime logs. Report gate slots, accepted groups,
+eligible student samples and nonzero-gradient steps separately. Invalid EDA or
+truncated responses are not valid rejected-gate examples.
+
+The template sets a total horizon of 100 steps. A longer scheduling horizon
+interrupted after 100 steps can have a different learning-rate schedule; do not
+treat the two recipes as equivalent. Preserve logs, generated testbenches and
+evaluation outputs for reproducibility.
