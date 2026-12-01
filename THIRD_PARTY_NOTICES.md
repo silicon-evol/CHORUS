@@ -1,12 +1,14 @@
 # Third-Party Notices
 
-- Slime: upstream source, attribution and Apache-2.0 license retained in LICENSE.
-- Vendored llm4cov tooling: its original license is retained in
-  third_party/llm4cov_oss/LICENSE. Do not replace it with the Slime license.
-- SGLang: integration patches are included under docker/patch/llm4cov;
-  installing the dependency does not transfer ownership of upstream code.
-- Other dependencies retain their respective terms; inspect dependency manifests
-  and notices before redistribution. Simulator software and licenses are absent.
+- third_party/slime: patched Slime snapshot; Apache-2.0 text and upstream
+  attribution retained in that repository. This is a project-maintained
+  snapshot, not a claim of an unmodified upstream commit.
+- third_party/llm4cov: llm4cov source snapshot with its original MIT license.
+- SGLang: pinned by the runtime base image; project scoring patches remain
+  under third_party/slime/docker/patch/llm4cov.
+- CUDA, PyTorch, Megatron and other packages retain their own licenses.
+- Commercial EDA and its licenses are not distributed.
 
-CHORUS-specific additions need an explicit release-license decision. Existing
-upstream notices do not establish a blanket license for new project code.
+A dependency license does not automatically settle licensing of new CHORUS
+files. All dependency repositories must be made accessible to intended users
+before any public release.

@@ -1,0 +1,26 @@
+{
+  "Stage0-Base-RL": {
+    "repo_id": "silicon-evol/CHORUS-Stage0-Base-RL",
+    "revision": "036d6959f685a3dddcb5b1f5fd575e95f9078943",
+    "private_at_audit": true,
+    "weight_bytes": 8044981936
+  },
+  "Stage1-Base-RL": {
+    "repo_id": "silicon-evol/CHORUS-Stage1-Base-RL",
+    "revision": "d86a75d3765a2feaf50217f5eb612cd7caa53630",
+    "private_at_audit": true,
+    "weight_bytes": 8044981936
+  },
+  "Stage2-Base-RL": {
+    "repo_id": "silicon-evol/CHORUS-Stage2-Base-RL",
+    "revision": "1cd9b4c683d53bfdba77b51b80fafb92b0af0708",
+    "private_at_audit": true,
+    "weight_bytes": 8044981936
+  },
+  "OPD": {
+    "repo_id": "silicon-evol/CHORUS-OPD",
+    "revision": "30ce7c8116532778bdf9bea833a2873634cec2e6",
+    "private_at_audit": true,
+    "weight_bytes": 8044981936
+  }
+}

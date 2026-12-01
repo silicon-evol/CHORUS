@@ -1,0 +1,66 @@
+import argparse
+import json
+import os
+from pathlib import Path
+from string import Template
+
+from .eda_contract import validate_result
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def plan(path, environment=None):
+    environment = os.environ if environment is None else environment
+    spec = json.loads(Path(path).read_text())
+    # The historical runtime pins these defaults; do not silently fake seed support.
+    if (spec["train_seed"], spec["rollout_seed"]) != (1234, 42):
+        raise ValueError("Non-default seeds require a separately validated runtime launcher.")
+    substitutions = {"OPD_HTTP_URL": "http://127.0.0.1:19090", **environment}
+    args = [Template(arg).substitute(substitutions) for arg in spec["args"]]
+    return ["bash", str(ROOT / "third_party/slime" / spec["launcher"]), *args]
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("mock-eda")
+    run = commands.add_parser("plan")
+    run.add_argument("config")
+    run.add_argument("--execute", action="store_true")
+    args = parser.parse_args()
+    if args.command == "mock-eda":
+        sample = {"status": "success", "err_msg": "", "cov_info": {"summary": [{"Overall Average": 0.5}]}}
+        validate_result(sample)
+        print(json.dumps({"mock_only": True, "result": sample}))
+        return
+    command = plan(args.config)
+    if not args.execute:
+        print(json.dumps({"dry_run": True, "argv": command}, indent=2))
+        return
+    if os.environ.get("CHORUS_DEDICATED_CONTAINER") != "1":
+        parser.error("Execution requires CHORUS_DEDICATED_CONTAINER=1 in an isolated training container.")
+    for name in ("MODEL_NAME", "ROOT_DIR", "SAVE_DIR_SUFFIX", "EDA_TRANSPORT"):
+        if not os.environ.get(name):
+            parser.error("Missing deployment setting: " + name)
+    if "--use-opd-relay" in command and not os.environ.get("OPD_HTTP_TOKEN"):
+        parser.error("OPD_HTTP_TOKEN must be loaded from an external secret.")
+    if not (Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()):
+        parser.error("Execute only inside a dedicated Docker/Podman training container.")
+    for name in ("EDA_SERVER", "EDA_REPO_DIR"):
+        if not os.environ.get(name):
+            parser.error("Missing deployment setting: " + name)
+    if os.environ["EDA_TRANSPORT"] == "sftp":
+        for name in ("EDA_SFTP_HOST", "EDA_SFTP_USER", "EDA_SFTP_KEY"):
+            if not os.environ.get(name):
+                parser.error("Missing deployment setting: " + name)
+        if not Path(os.environ["EDA_SFTP_KEY"]).is_file():
+            parser.error("EDA_SFTP_KEY must point to a mounted credential file.")
+    elif os.environ["EDA_TRANSPORT"] != "local":
+        parser.error("EDA_TRANSPORT must be local or sftp.")
+    os.chdir(ROOT / "third_party/slime")
+    # Replace this Python process: the inherited launcher cleans stale Python jobs.
+    os.execvpe(command[0], command, os.environ.copy())
+
+
+if __name__ == "__main__":
+    main()

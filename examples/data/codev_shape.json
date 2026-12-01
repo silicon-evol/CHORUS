@@ -1,0 +1,10 @@
+{
+  "problem_id": "synthetic_counter_example",
+  "question": [
+    {"role": "system", "content": "Generate a SystemVerilog testbench."},
+    {"role": "user", "content": "Test an 8-bit synchronous counter with reset."}
+  ],
+  "ground_truth": [
+    {"role": "assistant", "content": "module dut(input logic clk, rst, output logic [7:0] count); always_ff @(posedge clk) if (rst) count <= 0; else count <= count + 1'b1; endmodule"}
+  ]
+}
