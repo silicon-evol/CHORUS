@@ -16,3 +16,9 @@
 - Resume failure: HF weights are not native optimizer/RNG/dataset state.
 - Local tests lack Megatron: use the intended runtime image for those tests;
   do not stub core training dependencies and report the tests as passed.
+- Pinned-image package metadata: pip check reports Torch2.9.1 requesting
+  cuDNN9.10.2.21 while cuDNN9.16.0.29 is installed, and a TransformerEngine2.10.0
+  wheel-platform warning. These also occur in the pre-refactor pinned runtime.
+  CPU imports/tests do not establish GPU binary compatibility. Validate the
+  intended GPU/driver before experiments; do not independently upgrade/downgrade
+  CUDA packages or suppress the metadata errors.
