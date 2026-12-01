@@ -1,54 +1,61 @@
 # CHORUS
 
-Private source release candidate for coverage-driven Verilog/SystemVerilog
-testbench generation using agentic RL and reward-gated on-policy distillation.
-This repository includes Slime integration and vendored llm4cov tooling.
+Coverage-driven testbench generation with agentic reinforcement learning and
+reward-gated on-policy distillation.
 
-## Start Here
+This is the private modular release candidate. Commercial EDA is an external
+service: implement the [adapter contract](docs/eda_adapter.md) for your tool.
+No simulator, license, model weights, datasets or credentials are bundled.
 
-- [RL, OPD, EDA and evaluation guide](OPD_USAGE.md)
-- [Deployment-independent configuration](RELEASE_NOTES.md)
-- [Upstream Slime documentation](UPSTREAM_README.md)
-- [Third-party notices and licensing status](THIRD_PARTY_NOTICES.md)
-
-## Environment
-
-Use Linux with NVIDIA GPUs for training and serving. The EDA server needs a
-separately installed and licensed simulator; no simulator binaries or licenses
-are distributed here. Training datasets are external dependencies, not bundled.
-Exact deployment addresses and credentials must be supplied at runtime.
+## Quick Start
 
 ```bash
-docker build -f docker/Dockerfile.llm4cov -t chorus:local .
+git clone --branch refactor/modular-release --recurse-submodules https://github.com/silicon-evol/CHORUS.git
+cd CHORUS
+python scripts/check_dependencies.py
+python -m pip install --no-deps -e .
+python -m chorus mock-eda
+export TRAIN_DATASET=/data/datasets/train.parquet
+export EVAL_DATASET=/data/datasets/eval.parquet
+export RUN_NAMESPACE=example_dry_run
+python -m chorus plan configs/opd_best_skip.json
 ```
 
-The image applies the included SGLang scoring patches. Consult OPD_USAGE.md
-before launching; launchers must run in dedicated containers, not a shared
-host namespace. Model files, training outputs and resume state are not included.
+The mock and command planner use the CPU only. They do not verify actual
+simulation or train a model. Training requires the runtime image, model and
+dataset access, and a real EDA adapter. See [installation](docs/installation.md).
 
-## Model Releases
+## Choose a Workflow
 
-| Model | Hugging Face repository |
+| Goal | Guide |
 |---|---|
-| Stage 0 RL | silicon-evol/CHORUS-Stage0-Base-RL |
-| Stage 1 RL | silicon-evol/CHORUS-Stage1-Base-RL |
-| Stage 2 RL | silicon-evol/CHORUS-Stage2-Base-RL |
-| OPD | silicon-evol/CHORUS-OPD |
+| Understand the code boundaries | [Architecture](docs/architecture.md) |
+| Install and build | [Installation](docs/installation.md) |
+| Prepare datasets | [Data](docs/data.md) |
+| Download model releases | [Models](docs/models.md) |
+| Run RL | [RL](docs/rl.md) |
+| Run OPD | [OPD](docs/opd.md) |
+| Evaluate | [Evaluation](docs/evaluation.md) |
+| Integrate commercial EDA | [EDA adapter](docs/eda_adapter.md) |
+| Audit reproducibility | [Reproduction](docs/reproduction.md) |
+| Resolve failures | [Troubleshooting](docs/troubleshooting.md) |
 
-These models are currently private. Download the complete root snapshot; do not
-request a legacy step subdirectory. Set MODEL_NAME to its local directory.
-Historical step-only download utilities require legacy-layout repositories;
-they are not the downloader for the new root-layout model releases.
+## Repository Boundary
 
-## Validation Status
+CHORUS owns orchestration, configurations, adapter contracts and documentation.
+Patched Slime and llm4cov are separate commit-pinned submodules under
+third_party/. The algorithm integration still resides in the patched runtime;
+it has not been rewritten or presented as vanilla upstream Slime.
+See DEPENDENCIES.json and [third-party notices](THIRD_PARTY_NOTICES.md).
 
-This candidate is packaged without prior Git history, agent configuration,
-cached bytecode or inherited CI workflows. See VALIDATION.json for CPU/static
-checks. A full GPU training, image build and licensed EDA reproduction are still
-required before claiming end-to-end reproducibility.
+Reference OPD uses a Stage 2 RL student and Stage 0/1 RL teachers. Stage names
+identify initialization families, not iteration numbers. Released RL models are
+step999; released OPD is step99.
 
-## License Status
+## Status
 
-Upstream license texts are preserved. No new blanket license grant is asserted
-for CHORUS-specific additions pending the maintainers' release decision.
-Keep this candidate private until that decision and dependency review finish.
+Do not interpret this candidate as a tested end-to-end reproduction. Static,
+CPU and fresh-clone validation is recorded in VALIDATION.json. GPU image build,
+real EDA and full experiments require separate verification. Licensing of
+CHORUS-specific additions and data redistribution remains pending. All three
+GitHub repositories and model releases remain private.

@@ -1,0 +1,6 @@
+[submodule "third_party/slime"]
+	path = third_party/slime
+	url = https://github.com/silicon-evol/chorus-slime-runtime.git
+[submodule "third_party/llm4cov"]
+	path = third_party/llm4cov
+	url = https://github.com/silicon-evol/chorus-llm4cov.git

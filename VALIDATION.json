@@ -1,24 +1,18 @@
 {
-  "python_ast_files": 267,
-  "bash_syntax_files": 95,
-  "credential_pattern_findings": 0,
-  "personal_deployment_findings": 0,
-  "non_documentation_source_changes": [],
-  "gpu_eda_smoke_run": false,
-  "old_history_included": false,
-  "license_decision_pending": true,
-  "cpu_unit_tests": {
-    "passed": 5,
-    "files": [
-      "tests/test_opd_score_context.py",
-      "tests/test_opd_vopd_topk.py"
-    ]
-  },
-  "runtime_tests_not_run": {
-    "files": [
-      "tests/test_opd_routing_policy.py",
-      "tests/test_opd_vopd_pipeline.py"
-    ],
-    "reason": "Local environment lacks pybase64 and megatron; full training runtime required"
-  }
+  "cpu_tests_passed": 12,
+  "python_syntax_files": 273,
+  "shell_syntax_files": 95,
+  "sensitive_pattern_findings": 0,
+  "dependency_pins_checked": true,
+  "gpu_training_tested": false,
+  "docker_build_tested": false,
+  "real_eda_tested": false,
+  "non_default_seed_support": false,
+  "algorithm_extraction_complete": false,
+  "pending": [
+    "GPU and licensed EDA smoke",
+    "resolved image digest and runtime package lock",
+    "data access and redistribution review",
+    "CHORUS additions license approval"
+  ]
 }

@@ -1,0 +1,16 @@
+{
+  "dependencies": [
+    {
+      "path": "third_party/slime",
+      "url": "https://github.com/silicon-evol/chorus-slime-runtime.git",
+      "commit": "310f5d17f72c68d37de7184c12d4ff4818e975aa"
+    },
+    {
+      "path": "third_party/llm4cov",
+      "url": "https://github.com/silicon-evol/chorus-llm4cov.git",
+      "commit": "1536bc31d8c12f964c07f60a37deaa7ff4ff5336"
+    }
+  ],
+  "base_image": "slimerl/slime:v0.2.4",
+  "image_digest_verified": false
+}
