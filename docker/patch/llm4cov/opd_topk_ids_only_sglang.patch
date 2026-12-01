@@ -1,0 +1,613 @@
+diff -ruN a/python/sglang/srt/layers/logits_processor.py b/python/sglang/srt/layers/logits_processor.py
+--- a/python/sglang/srt/layers/logits_processor.py	2026-07-08 04:17:33.245423152 -0400
++++ b/python/sglang/srt/layers/logits_processor.py	2026-07-08 04:17:33.245423152 -0400
+@@ -123,6 +123,7 @@
+     extend_logprob_start_lens_cpu: Optional[List[int]] = None
+     extend_logprob_pruned_lens_cpu: Optional[List[int]] = None
+     top_logprobs_nums: Optional[List[int]] = None
++    top_logprobs_ids_only: Optional[List[bool]] = None
+     extend_input_logprob_token_ids_gpu: Optional[torch.Tensor] = None
+     token_ids_logprobs: Optional[List[List[int]]] = None
+     topk_token_ids_logprobs: Optional[List[Optional[List[List[int]]]]] = None
+@@ -194,6 +195,7 @@
+             extend_logprob_start_lens_cpu=forward_batch.extend_logprob_start_lens_cpu,
+             extend_logprob_pruned_lens_cpu=extend_logprob_pruned_lens_cpu,
+             top_logprobs_nums=forward_batch.top_logprobs_nums,
++            top_logprobs_ids_only=forward_batch.top_logprobs_ids_only,
+             token_ids_logprobs=forward_batch.token_ids_logprobs,
+             topk_token_ids_logprobs=forward_batch.topk_token_ids_logprobs,
+             extend_input_logprob_token_ids_gpu=forward_batch.extend_input_logprob_token_ids_gpu,
+diff --git a/python/sglang/srt/layers/sampler.py b/python/sglang/srt/layers/sampler.py
+index f78d83d..36fd2a5 100644
+--- a/python/sglang/srt/layers/sampler.py
++++ b/python/sglang/srt/layers/sampler.py
+@@ -12,7 +12,11 @@ from sglang.srt.layers.dp_attention import (
+ )
+ from sglang.srt.layers.logits_processor import LogitsProcessorOutput
+ from sglang.srt.layers.utils.hash import murmur_hash32
+-from sglang.srt.layers.utils.logprob import get_token_ids_logprobs, get_top_logprobs
++from sglang.srt.layers.utils.logprob import (
++    get_token_ids_logprobs,
++    get_top_logprob_ids_from_logits,
++    get_top_logprobs,
++)
+ from sglang.srt.sampling.sampling_batch_info import SamplingBatchInfo
+ from sglang.srt.sampling.sampling_params import TOP_K_ALL
+ from sglang.srt.server_args import get_global_server_args
+@@ -79,6 +83,7 @@ class Sampler(nn.Module):
+         sampling_info: SamplingBatchInfo,
+         return_logprob: bool,
+         top_logprobs_nums: List[int],
++        top_logprobs_ids_only: Optional[List[bool]],
+         token_ids_logprobs: List[List[int]],
+         positions: torch.Tensor,
+     ):
+@@ -100,11 +105,32 @@ class Sampler(nn.Module):
+ 
+         # Preprocess logits (custom processors and NaN handling)
+         logits = self._preprocess_logits(logits, sampling_info)
++        top_logprobs_ids_only_fast_path = self._can_skip_logprob_values(
++            return_logprob, top_logprobs_nums, top_logprobs_ids_only, token_ids_logprobs
++        ) and (
++            not sampling_info.need_top_p_sampling
++            and not sampling_info.need_top_k_sampling
++            and not sampling_info.need_min_p_sampling
++        )
++        if top_logprobs_ids_only_fast_path:
++            # Top-k token ids are invariant under positive temperature scaling and
++            # log_softmax, so ids-only OPD can avoid materializing full top-k
++            # logprob values. We still keep the sampled token logprob below;
++            # Slime uses it to recover response token ids and old-policy logprobs.
++            (
++                logits_output.next_token_top_logprobs_val,
++                logits_output.next_token_top_logprobs_idx,
++            ) = get_top_logprob_ids_from_logits(logits, top_logprobs_nums)
++        fast_path_sample_logprobs = None
+ 
+         if sampling_info.is_all_greedy:
+             # Use torch.argmax if all requests use greedy sampling
+             batch_next_token_ids = torch.argmax(logits, -1)
+-            if return_logprob:
++            if top_logprobs_ids_only_fast_path:
++                fast_path_sample_logprobs = self._gather_logprobs_from_logits(
++                    logits, batch_next_token_ids
++                )
++            elif return_logprob:
+                 original_logprobs = logprobs = torch.nn.functional.log_softmax(
+                     logits, dim=-1
+                 )
+@@ -134,7 +160,10 @@ class Sampler(nn.Module):
+             if self.use_ascend_backend:
+                 # Ascend backend: sample from logits directly.
+                 batch_next_token_ids, logprobs = self._forward_ascend_backend(
+-                    logits, sampling_info, simple_sampling_case, return_logprob
++                    logits,
++                    sampling_info,
++                    simple_sampling_case,
++                    return_logprob and not top_logprobs_ids_only_fast_path,
+                 )
+             elif (
+                 self.use_log_softmax_logprob
+@@ -147,7 +176,14 @@ class Sampler(nn.Module):
+                     sampling_info,
+                     positions,
+                 )
+-                if return_logprob and not SGLANG_RETURN_ORIGINAL_LOGPROB:
++                if top_logprobs_ids_only_fast_path:
++                    fast_path_sample_logprobs = logprobs_via_logsoftmax_kernel[
++                        torch.arange(
++                            len(batch_next_token_ids), device=sampling_info.device
++                        ),
++                        batch_next_token_ids,
++                    ]
++                elif return_logprob and not SGLANG_RETURN_ORIGINAL_LOGPROB:
+                     logprobs = logprobs_via_logsoftmax_kernel
+             else:
+                 # Standard path: do softmax and sample from probs.
+@@ -160,7 +196,17 @@ class Sampler(nn.Module):
+                 batch_next_token_ids = self._sample_from_probs(
+                     probs, sampling_info, positions, simple_sampling_case
+                 )
+-                if return_logprob and not SGLANG_RETURN_ORIGINAL_LOGPROB:
++                if top_logprobs_ids_only_fast_path:
++                    selected_probs = probs[
++                        torch.arange(
++                            len(batch_next_token_ids), device=sampling_info.device
++                        ),
++                        batch_next_token_ids,
++                    ]
++                    fast_path_sample_logprobs = torch.log(selected_probs).clamp_(
++                        min=torch.finfo(selected_probs.dtype).min
++                    )
++                elif return_logprob and not SGLANG_RETURN_ORIGINAL_LOGPROB:
+                     logprobs = (
+                         logprobs_via_logsoftmax_kernel
+                         if logprobs_via_logsoftmax_kernel is not None
+@@ -169,13 +215,22 @@ class Sampler(nn.Module):
+                 del probs
+ 
+         # Attach logprobs to logits_output (in-place modification)
+-        if return_logprob:
++        if return_logprob and top_logprobs_ids_only_fast_path:
++            if fast_path_sample_logprobs is None:
++                # Fallback for uncommon backends that sample without exposing the
++                # selected probability. This is exact and avoids full log_softmax.
++                fast_path_sample_logprobs = self._gather_logprobs_from_logits(
++                    logits, batch_next_token_ids, sampling_info.temperatures
++                )
++            logits_output.next_token_logprobs = fast_path_sample_logprobs
++        elif return_logprob:
+             if SGLANG_RETURN_ORIGINAL_LOGPROB:
+                 logprobs = original_logprobs
+             self._attach_logprobs_to_output(
+                 logits_output,
+                 logprobs,
+                 top_logprobs_nums,
++                top_logprobs_ids_only,
+                 token_ids_logprobs,
+                 sampling_info,
+                 batch_next_token_ids,
+@@ -185,6 +240,43 @@ class Sampler(nn.Module):
+ 
+         return batch_next_token_ids
+ 
++    @staticmethod
++    def _gather_logprobs_from_logits(
++        logits: torch.Tensor,
++        token_ids: torch.Tensor,
++        temperatures: Optional[torch.Tensor] = None,
++    ) -> torch.Tensor:
++        logits_for_logprobs = (
++            logits if temperatures is None else logits / temperatures
++        )
++        selected_logits = logits_for_logprobs.gather(
++            dim=-1, index=token_ids.unsqueeze(-1)
++        ).squeeze(-1)
++        logprobs = selected_logits - torch.logsumexp(logits_for_logprobs, dim=-1)
++        return logprobs.clamp_(min=torch.finfo(logprobs.dtype).min)
++
++    @staticmethod
++    def _can_skip_logprob_values(
++        return_logprob: bool,
++        top_logprobs_nums: List[int],
++        top_logprobs_ids_only: Optional[List[bool]],
++        token_ids_logprobs: List[List[int]],
++    ) -> bool:
++        if (
++            not return_logprob
++            or SGLANG_RETURN_ORIGINAL_LOGPROB
++            or not any(k > 0 for k in top_logprobs_nums)
++        ):
++            return False
++        if any(
++            token_ids is not None and len(token_ids) > 0
++            for token_ids in token_ids_logprobs
++        ):
++            return False
++
++        ids_only = top_logprobs_ids_only or [False] * len(top_logprobs_nums)
++        return all(k <= 0 or ids_only[i] for i, k in enumerate(top_logprobs_nums))
++
+     def _sample_from_probs(
+         self,
+         probs: torch.Tensor,
+@@ -314,6 +406,7 @@ class Sampler(nn.Module):
+         logits_output: LogitsProcessorOutput,
+         logprobs: torch.Tensor,
+         top_logprobs_nums: List[int],
++        top_logprobs_ids_only: Optional[List[bool]],
+         token_ids_logprobs: List[List[int]],
+         sampling_info: SamplingBatchInfo,
+         batch_next_token_ids: torch.Tensor,
+@@ -326,7 +419,11 @@ class Sampler(nn.Module):
+             (
+                 logits_output.next_token_top_logprobs_val,
+                 logits_output.next_token_top_logprobs_idx,
+-            ) = get_top_logprobs(logprobs, top_logprobs_nums)
++            ) = get_top_logprobs(
++                logprobs,
++                top_logprobs_nums,
++                top_logprobs_ids_only=top_logprobs_ids_only,
++            )
+ 
+         if any(x is not None for x in token_ids_logprobs):
+             (
+@@ -362,6 +459,7 @@ class Sampler(nn.Module):
+         sampling_info: SamplingBatchInfo,
+         return_logprob: bool,
+         top_logprobs_nums: List[int],
++        top_logprobs_ids_only: Optional[List[bool]],
+         token_ids_logprobs: List[List[int]],
+     ) -> None:
+         """
+@@ -396,7 +494,11 @@ class Sampler(nn.Module):
+             (
+                 logits_output.next_token_top_logprobs_val,
+                 logits_output.next_token_top_logprobs_idx,
+-            ) = get_top_logprobs(logprobs, top_logprobs_nums)
++            ) = get_top_logprobs(
++                logprobs,
++                top_logprobs_nums,
++                top_logprobs_ids_only=top_logprobs_ids_only,
++            )
+ 
+         # Handle token_ids logprobs if requested
+         if needs_token_ids_logprobs:
+diff -ruN a/python/sglang/srt/layers/utils/logprob.py b/python/sglang/srt/layers/utils/logprob.py
+--- a/python/sglang/srt/layers/utils/logprob.py	2026-07-08 04:17:33.249423155 -0400
++++ b/python/sglang/srt/layers/utils/logprob.py	2026-07-08 05:00:22.738109327 -0400
+@@ -68,10 +68,15 @@
+     top_logprobs_nums: List[int],
+     stage: LogprobStage,
+     extend_logprob_pruned_lens_cpu: Optional[List[int]] = None,
++    top_logprobs_ids_only: Optional[List[bool]] = None,
+ ):
+     max_k = max(top_logprobs_nums)
+-    values, indices = logprobs.topk(max_k, dim=-1)
+-    values = values.tolist()
++    values, indices = logprobs.topk(max_k, dim=-1, sorted=True)
++    ids_only = top_logprobs_ids_only or [False] * len(top_logprobs_nums)
++    if all(ids_only):
++        values = None
++    else:
++        values = values.tolist()
+     indices = indices.tolist()
+ 
+     top_logprobs_val = []
+@@ -79,17 +84,24 @@
+ 
+     if stage == LogprobStage.DECODE:
+         for i, k in enumerate(top_logprobs_nums):
+-            top_logprobs_val.append(values[i][:k])
++            top_logprobs_val.append([] if ids_only[i] else values[i][:k])
+             top_logprobs_idx.append(indices[i][:k])
+     else:
+         pt = 0
+-        for k, pruned_len in zip(top_logprobs_nums, extend_logprob_pruned_lens_cpu):
++        for req_i, (k, pruned_len) in enumerate(
++            zip(top_logprobs_nums, extend_logprob_pruned_lens_cpu)
++        ):
+             if pruned_len <= 0:
+                 top_logprobs_val.append([])
+                 top_logprobs_idx.append([])
+                 continue
+ 
+-            top_logprobs_val.append([values[pt + j][:k] for j in range(pruned_len)])
++            if ids_only[req_i]:
++                top_logprobs_val.append([[] for _ in range(pruned_len)])
++            else:
++                top_logprobs_val.append(
++                    [values[pt + j][:k] for j in range(pruned_len)]
++                )
+             top_logprobs_idx.append([indices[pt + j][:k] for j in range(pruned_len)])
+             pt += pruned_len
+ 
+@@ -104,14 +116,37 @@
+         logits_metadata.top_logprobs_nums,
+         stage=LogprobStage.PREFILL,
+         extend_logprob_pruned_lens_cpu=logits_metadata.extend_logprob_pruned_lens_cpu,
++        top_logprobs_ids_only=logits_metadata.top_logprobs_ids_only,
+     )
+ 
+ 
+ def get_top_logprobs(
+     logprobs: torch.Tensor,
+     top_logprobs_nums: List[int],
++    top_logprobs_ids_only: Optional[List[bool]] = None,
++):
++    return get_top_logprobs_raw(
++        logprobs,
++        top_logprobs_nums,
++        stage=LogprobStage.DECODE,
++        top_logprobs_ids_only=top_logprobs_ids_only,
++    )
++
++
++def get_top_logprob_ids_from_logits(
++    logits: torch.Tensor,
++    top_logprobs_nums: List[int],
+ ):
+-    return get_top_logprobs_raw(logprobs, top_logprobs_nums, stage=LogprobStage.DECODE)
++    max_k = max(top_logprobs_nums)
++    _, indices = logits.topk(max_k, dim=-1, sorted=True)
++    indices = indices.tolist()
++
++    top_logprobs_val = []
++    top_logprobs_idx = []
++    for i, k in enumerate(top_logprobs_nums):
++        top_logprobs_val.append([])
++        top_logprobs_idx.append(indices[i][:k])
++    return top_logprobs_val, top_logprobs_idx
+ 
+ 
+ def get_token_ids_logprobs_raw(
+diff -ruN a/python/sglang/srt/managers/io_struct.py b/python/sglang/srt/managers/io_struct.py
+--- a/python/sglang/srt/managers/io_struct.py	2026-07-08 04:17:33.237423147 -0400
++++ b/python/sglang/srt/managers/io_struct.py	2026-07-08 04:17:33.237423147 -0400
+@@ -232,6 +232,9 @@
+     logprob_start_len: Optional[Union[List[int], int]] = None
+     # If return logprobs, the number of top logprobs to return at each position.
+     top_logprobs_num: Optional[Union[List[int], int]] = None
++    # If true, return only top-logprob token ids. The ids are still exact
++    # full-vocab top-k; logprob values can be recomputed by the trainer.
++    top_logprobs_ids_only: Optional[Union[List[bool], bool]] = None
+     # If return logprobs, the token ids to return logprob for.
+     token_ids_logprob: Optional[Union[List[List[int]], List[int]]] = None
+     # If return logprobs, per-position token ids to return logprob for.
+@@ -426,6 +429,8 @@
+             self.logprob_start_len = -1
+         if self.top_logprobs_num is None:
+             self.top_logprobs_num = 0
++        if self.top_logprobs_ids_only is None:
++            self.top_logprobs_ids_only = False
+         if not self.token_ids_logprob:  # covers both None and []
+             self.token_ids_logprob = None
+         if not self.topk_token_ids:  # covers both None and []
+@@ -593,6 +598,9 @@
+         self.top_logprobs_num = normalize_param(
+             self.top_logprobs_num, 0, "top_logprobs_num"
+         )
++        self.top_logprobs_ids_only = normalize_param(
++            self.top_logprobs_ids_only, False, "top_logprobs_ids_only"
++        )
+ 
+         # Handle token_ids_logprob specially due to its nested structure
+         if not self.token_ids_logprob:  # covers both None and []
+@@ -691,6 +699,7 @@
+             return_logprob=self.return_logprob[i],
+             logprob_start_len=self.logprob_start_len[i],
+             top_logprobs_num=self.top_logprobs_num[i],
++            top_logprobs_ids_only=self.top_logprobs_ids_only[i],
+             token_ids_logprob=self.token_ids_logprob[i],
+             topk_token_ids=self.topk_token_ids[i],
+             return_text_in_logprobs=self.return_text_in_logprobs,
+@@ -764,6 +773,8 @@
+     logprob_start_len: int
+     # If return logprobs, the number of top logprobs to return at each position.
+     top_logprobs_num: int
++    # If true, return only exact top-logprob token ids.
++    top_logprobs_ids_only: bool
+     # If return logprobs, the token id to return logprob for
+     token_ids_logprob: List[int]
+     # If return logprobs, per-position token ids to return logprob for
+diff -ruN a/python/sglang/srt/managers/schedule_batch.py b/python/sglang/srt/managers/schedule_batch.py
+--- a/python/sglang/srt/managers/schedule_batch.py	2026-07-08 04:17:33.237423147 -0400
++++ b/python/sglang/srt/managers/schedule_batch.py	2026-07-08 04:46:34.136863218 -0400
+@@ -520,6 +520,7 @@
+         sampling_params: SamplingParams,
+         return_logprob: bool = False,
+         top_logprobs_num: int = 0,
++        top_logprobs_ids_only: bool = False,
+         dllm_config: Optional[DllmConfig] = None,
+         token_ids_logprob: List[int] = None,
+         topk_token_ids: Optional[List[List[int]]] = None,
+@@ -686,12 +687,14 @@
+         # TODO (Byron): send_output_token_logprobs_offset and send_decode_id_offset can be different in disaggregation mode
+         # because the decode server does not have the first output token logprobs
+         self.send_output_token_logprobs_offset: int = 0
++        self.send_output_top_logprobs_offset: int = 0
+ 
+         # Logprobs (arguments)
+         self.return_logprob = return_logprob
+         # Start index to compute logprob from.
+         self.logprob_start_len = 0
+         self.top_logprobs_num = top_logprobs_num
++        self.top_logprobs_ids_only = top_logprobs_ids_only
+         self.token_ids_logprob = token_ids_logprob
+         self.topk_token_ids = topk_token_ids
+         self.temp_scaled_logprobs = False
+@@ -1262,6 +1265,7 @@
+     # For processing logprobs
+     return_logprob: bool = False
+     top_logprobs_nums: Optional[List[int]] = None
++    top_logprobs_ids_only: Optional[List[bool]] = None
+     token_ids_logprobs: Optional[List[List[int]]] = None
+     topk_token_ids_logprobs: Optional[List[Optional[List[List[int]]]]] = None
+ 
+@@ -1654,6 +1658,7 @@
+ 
+         if self.return_logprob:
+             self.top_logprobs_nums = [r.top_logprobs_num for r in reqs]
++            self.top_logprobs_ids_only = [r.top_logprobs_ids_only for r in reqs]
+             self.token_ids_logprobs = [r.token_ids_logprob for r in reqs]
+             self.topk_token_ids_logprobs = [r.topk_token_ids for r in reqs]
+ 
+@@ -2101,12 +2106,16 @@
+         self.return_logprob = any(req.return_logprob for req in self.reqs)
+         if self.return_logprob:
+             self.top_logprobs_nums = [self.top_logprobs_nums[i] for i in keep_indices]
++            self.top_logprobs_ids_only = [
++                self.top_logprobs_ids_only[i] for i in keep_indices
++            ]
+             self.token_ids_logprobs = [self.token_ids_logprobs[i] for i in keep_indices]
+             self.topk_token_ids_logprobs = [
+                 self.topk_token_ids_logprobs[i] for i in keep_indices
+             ]
+         else:
+             self.top_logprobs_nums = None
++            self.top_logprobs_ids_only = None
+             self.token_ids_logprobs = None
+             self.topk_token_ids_logprobs = None
+ 
+@@ -2154,14 +2163,19 @@
+         self.mamba_track_seqlens = None
+         if self.return_logprob and other.return_logprob:
+             self.top_logprobs_nums.extend(other.top_logprobs_nums)
++            self.top_logprobs_ids_only.extend(other.top_logprobs_ids_only)
+             self.token_ids_logprobs.extend(other.token_ids_logprobs)
+             self.topk_token_ids_logprobs.extend(other.topk_token_ids_logprobs)
+         elif self.return_logprob:
+             self.top_logprobs_nums.extend([0] * len(other.reqs))
++            self.top_logprobs_ids_only.extend([False] * len(other.reqs))
+             self.token_ids_logprobs.extend([None] * len(other.reqs))
+             self.topk_token_ids_logprobs.extend([None] * len(other.reqs))
+         elif other.return_logprob:
+             self.top_logprobs_nums = [0] * len(self.reqs) + other.top_logprobs_nums
++            self.top_logprobs_ids_only = (
++                [False] * len(self.reqs) + other.top_logprobs_ids_only
++            )
+             self.token_ids_logprobs = [None] * len(self.reqs) + other.token_ids_logprobs
+             self.topk_token_ids_logprobs = (
+                 [None] * len(self.reqs) + other.topk_token_ids_logprobs
+@@ -2209,6 +2223,7 @@
+             seq_lens_sum=self.seq_lens_sum,
+             return_logprob=self.return_logprob,
+             top_logprobs_nums=self.top_logprobs_nums,
++            top_logprobs_ids_only=self.top_logprobs_ids_only,
+             token_ids_logprobs=self.token_ids_logprobs,
+             topk_token_ids_logprobs=self.topk_token_ids_logprobs,
+             global_num_tokens=self.global_num_tokens,
+@@ -2369,6 +2384,7 @@
+     # For logprob
+     return_logprob: bool
+     top_logprobs_nums: Optional[List[int]]
++    top_logprobs_ids_only: Optional[List[bool]]
+     token_ids_logprobs: Optional[List[List[int]]]
+     topk_token_ids_logprobs: Optional[List[Optional[List[List[int]]]]]
+ 
+diff -ruN a/python/sglang/srt/managers/scheduler.py b/python/sglang/srt/managers/scheduler.py
+--- a/python/sglang/srt/managers/scheduler.py	2026-07-08 04:58:00.154559023 -0400
++++ b/python/sglang/srt/managers/scheduler.py	2026-07-08 04:58:00.158530738 -0400
+@@ -1512,6 +1512,7 @@
+                 recv_req.sampling_params,
+                 return_logprob=recv_req.return_logprob,
+                 top_logprobs_num=recv_req.top_logprobs_num,
++                top_logprobs_ids_only=recv_req.top_logprobs_ids_only,
+                 token_ids_logprob=recv_req.token_ids_logprob,
+                 topk_token_ids=recv_req.topk_token_ids,
+                 stream=recv_req.stream,
+diff -ruN a/python/sglang/srt/managers/scheduler_output_processor_mixin.py b/python/sglang/srt/managers/scheduler_output_processor_mixin.py
+--- a/python/sglang/srt/managers/scheduler_output_processor_mixin.py	2026-07-08 04:30:45.461087463 -0400
++++ b/python/sglang/srt/managers/scheduler_output_processor_mixin.py	2026-07-08 04:30:45.461087463 -0400
+@@ -430,7 +430,8 @@
+ 
+         if batch.spec_algorithm.is_none():
+             next_token_ids = next_token_ids.tolist()
+-            if batch.return_logprob:
++            next_token_logprobs = None
++            if batch.return_logprob and logits_output.next_token_logprobs is not None:
+                 next_token_logprobs = logits_output.next_token_logprobs.tolist()
+         elif batch.is_spec_v2:
+             next_token_ids = self._resolve_spec_overlap_token_ids(result, batch)
+@@ -485,8 +486,9 @@
+ 
+             if req.return_logprob and batch.spec_algorithm.is_none():
+                 # speculative worker handles logprob in speculative decoding
+-                req.output_token_logprobs_val.append(next_token_logprobs[i])
+-                req.output_token_logprobs_idx.append(next_token_id)
++                if next_token_logprobs is not None:
++                    req.output_token_logprobs_val.append(next_token_logprobs[i])
++                    req.output_token_logprobs_idx.append(next_token_id)
+                 if req.top_logprobs_num > 0:
+                     req.output_top_logprobs_val.append(
+                         logits_output.next_token_top_logprobs_val[i]
+@@ -1005,6 +1007,9 @@
+                 send_output_token_logprobs_offset = (
+                     req.send_output_token_logprobs_offset
+                 )
++                send_output_top_logprobs_offset = (
++                    req.send_output_top_logprobs_offset
++                )
+                 rids.append(req.rid)
+                 http_worker_ipcs.append(req.http_worker_ipc)
+                 finished_reasons.append(
+@@ -1128,12 +1133,12 @@
+                         )
+                         output_top_logprobs_val.append(
+                             req.output_top_logprobs_val[
+-                                send_output_token_logprobs_offset:
++                                send_output_top_logprobs_offset:
+                             ]
+                         )
+                         output_top_logprobs_idx.append(
+                             req.output_top_logprobs_idx[
+-                                send_output_token_logprobs_offset:
++                                send_output_top_logprobs_offset:
+                             ]
+                         )
+                         output_token_ids_logprobs_val.append(
+@@ -1149,6 +1154,9 @@
+                         req.send_output_token_logprobs_offset = len(
+                             req.output_token_logprobs_val
+                         )
++                        req.send_output_top_logprobs_offset = len(
++                            req.output_top_logprobs_idx
++                        )
+                     else:
+                         output_token_logprobs_val.append([])
+                         output_token_logprobs_idx.append([])
+diff -ruN a/python/sglang/srt/managers/session_controller.py b/python/sglang/srt/managers/session_controller.py
+--- a/python/sglang/srt/managers/session_controller.py	2026-07-08 04:58:00.154559023 -0400
++++ b/python/sglang/srt/managers/session_controller.py	2026-07-08 04:58:00.158530738 -0400
+@@ -148,6 +148,7 @@
+             stream=req.stream,
+             return_logprob=req.return_logprob,
+             top_logprobs_num=req.top_logprobs_num,
++            top_logprobs_ids_only=req.top_logprobs_ids_only,
+             token_ids_logprob=req.token_ids_logprob,
+             topk_token_ids=req.topk_token_ids,
+             vocab_size=vocab_size,
+diff -ruN a/python/sglang/srt/managers/tokenizer_manager.py b/python/sglang/srt/managers/tokenizer_manager.py
+--- a/python/sglang/srt/managers/tokenizer_manager.py	2026-07-08 04:17:33.241423148 -0400
++++ b/python/sglang/srt/managers/tokenizer_manager.py	2026-07-08 04:30:45.461087463 -0400
+@@ -930,6 +930,7 @@
+                 obj.return_logprob,
+                 obj.logprob_start_len,
+                 obj.top_logprobs_num,
++                obj.top_logprobs_ids_only,
+                 obj.token_ids_logprob,
+                 obj.topk_token_ids,
+                 obj.stream,
+@@ -1724,6 +1725,14 @@
+ 
+             meta_info["input_top_logprobs"] = state.input_top_logprobs
+             meta_info["output_top_logprobs"] = state.output_top_logprobs
++            # Raw token ids/values are consumed by OPD rollout. In ids-only
++            # mode values are intentionally omitted while idx rows remain exact.
++            meta_info["input_top_logprobs_idx"] = state.input_top_logprobs_idx
++            meta_info["output_top_logprobs_idx"] = state.output_top_logprobs_idx
++            if any(state.input_top_logprobs_val):
++                meta_info["input_top_logprobs_val"] = state.input_top_logprobs_val
++            if any(state.output_top_logprobs_val):
++                meta_info["output_top_logprobs_val"] = state.output_top_logprobs_val
+ 
+         # 3. Handle token_ids_logprob
+         if token_ids_logprob is not None:
+diff -ruN a/python/sglang/srt/model_executor/forward_batch_info.py b/python/sglang/srt/model_executor/forward_batch_info.py
+--- a/python/sglang/srt/model_executor/forward_batch_info.py	2026-07-08 04:17:33.241423148 -0400
++++ b/python/sglang/srt/model_executor/forward_batch_info.py	2026-07-08 04:17:33.241423148 -0400
+@@ -266,6 +266,7 @@
+     # For logprob
+     return_logprob: bool = False
+     top_logprobs_nums: Optional[List[int]] = None
++    top_logprobs_ids_only: Optional[List[bool]] = None
+     token_ids_logprobs: Optional[List[List[int]]] = None
+     topk_token_ids_logprobs: Optional[List[Optional[List[List[int]]]]] = None
+ 
+@@ -400,6 +401,7 @@
+             orig_seq_lens=batch.orig_seq_lens,
+             return_logprob=batch.return_logprob,
+             top_logprobs_nums=batch.top_logprobs_nums,
++            top_logprobs_ids_only=batch.top_logprobs_ids_only,
+             token_ids_logprobs=batch.token_ids_logprobs,
+             topk_token_ids_logprobs=batch.topk_token_ids_logprobs,
+             is_extend_in_batch=batch.is_extend_in_batch,
+diff -ruN a/python/sglang/srt/model_executor/model_runner.py b/python/sglang/srt/model_executor/model_runner.py
+--- a/python/sglang/srt/model_executor/model_runner.py	2026-07-08 04:17:33.245423152 -0400
++++ b/python/sglang/srt/model_executor/model_runner.py	2026-07-08 04:17:33.245423152 -0400
+@@ -2570,6 +2570,7 @@
+             forward_batch.sampling_info,
+             forward_batch.return_logprob,
+             forward_batch.top_logprobs_nums,
++            forward_batch.top_logprobs_ids_only,
+             forward_batch.token_ids_logprobs,
+             # For prefill, we only use the position of the last token.
+             (
+@@ -2609,6 +2610,7 @@
+             forward_batch.sampling_info,
+             forward_batch.return_logprob,
+             forward_batch.top_logprobs_nums,
++            forward_batch.top_logprobs_ids_only,
+             forward_batch.token_ids_logprobs,
+         )
+ 

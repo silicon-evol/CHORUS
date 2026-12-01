@@ -1,0 +1,63 @@
+# Thin overlay: slimerl/slime base + this source tree + vendored llm4cov_oss.
+#
+# Use this instead of docker/Dockerfile when you only need the agentic_cov
+# additions on top of an already-published slimerl/slime image. ~5 min build,
+# <100 MB of new layer content vs the ~54 GB monolithic build.
+#
+# slimerl/slime:v0.2.4 already ships the same package set we need
+# (transformers 4.57.1, sglang 0.5.9, openai 2.6.1, pydantic 2.12.5, datasets
+# 4.5.0, flash-attn 2.7.4 + flash-attn-3, apex, TE 2.10, megatron-core,
+# sgl-router, all megatron sibling dirs). The only runtime additions for
+# llm4cov are tree-sitter + tree-sitter-systemverilog.
+
+ARG BASE_IMAGE_TAG=v0.2.4
+FROM slimerl/slime:${BASE_IMAGE_TAG}
+
+# Replace the upstream THUDM/slime checkout with this artifact's source tree.
+#
+# The complete source, including llm4cov_oss, is present in the build context.
+# COPY keeps the paper artifact self-contained and avoids embedding a repository
+# owner, URL, commit fingerprint, or authentication requirement in the image.
+RUN rm -rf /root/slime
+COPY . /root/slime
+
+# Patch the base-image SGLang to support OPD teacher forced scoring with
+# per-position requested token ids. This keeps teacher scoring responses at
+# [response_chunk_len, topk] instead of [response_chunk_len, union(topk)].
+RUN cd /sgl-workspace/sglang && \
+    git apply -p1 /root/slime/docker/patch/llm4cov/opd_topk_token_ids_sglang.patch && \
+    git apply -p1 /root/slime/docker/patch/llm4cov/opd_topk_ids_only_sglang.patch
+
+# Integrity check: fail early when the vendored llm4cov_oss tree is incomplete.
+RUN test -f /root/slime/third_party/llm4cov_oss/src/llm4cov/eda_client/xfer_client.py \
+ && test -f /root/slime/third_party/llm4cov_oss/src/llm4cov/datasets/load.py \
+ && test -f /root/slime/examples/agentic_cov/reward.py \
+ || { echo "ERROR: vendored slime/llm4cov_oss is incomplete"; exit 1; }
+
+RUN cd /root/slime && pip install --no-deps --no-build-isolation -e .
+
+# int4_qat extension is built against the slime source tree, so rebuild
+# against our fork's copy (kernel sources are identical to upstream today,
+# but this keeps the binary in sync if either side changes).
+RUN cd /root/slime/slime/backends/megatron_utils/kernels/int4_qat && \
+    pip install . --no-build-isolation
+
+# llm4cov_oss editable install; --no-deps preserves the carefully pinned
+# Megatron / TE / transformers / etc. from the base image. tree-sitter is the
+# only runtime dep not already satisfied.
+RUN pip install paramiko && \
+    pip install --no-deps -e /root/slime/third_party/llm4cov_oss && \
+    pip install 'tree-sitter>=0.25.2' 'tree-sitter-systemverilog>=0.3.1' && \
+    python -c 'from llm4cov.datasets.load import load_dataset_by_name; print("llm4cov import OK")'
+
+# SSH bootstrap entrypoint: copies a host SSH dir bind-mounted at
+# /run/host-ssh into /root/.ssh on container start (no-op if not mounted),
+# so the rollout's llm4cov.eda_client.remote_* can reach the EDA host via
+# its SSH alias. See examples/agentic_cov/container_launch/ for the
+# matching Makefile that wires the mounts.
+COPY examples/agentic_cov/container_launch/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN chmod 755 /usr/local/bin/docker-entrypoint.sh
+
+WORKDIR /root/slime
+ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
+CMD ["/bin/bash"]
