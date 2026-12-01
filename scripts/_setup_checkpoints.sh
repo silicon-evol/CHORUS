@@ -2,7 +2,7 @@
 # First-time setup helper for agentic_cov run scripts.
 #
 # Inputs (env or pre-set in the calling script):
-#   MODEL_NAME    HF model id, e.g. hez2024/LLM4Cov-Qwen3-4B-SFT-Stage0
+#   MODEL_NAME    existing local HF directory or HF model id, e.g. hez2024/LLM4Cov-Qwen3-4B-SFT-Stage0
 #   ROOT_DIR      Parent dir on the data disk for local artifacts
 #   MODEL_ARGS    (already populated by sourcing scripts/models/<model>.sh)
 #   ROTARY_BASE   Optional override for --rotary-base during HF→torch_dist
@@ -11,13 +11,13 @@
 #   SAVE_DIR_SUFFIX   Optional: suffix appended after "_slime" in SAVE_DIR (e.g. _elfe).
 #
 # Outputs (exported for the caller):
-#   HF_CKPT       ${ROOT_DIR}/<basename(MODEL_NAME)>
-#   REF_LOAD      ${HF_CKPT}_torch_dist
-#   SAVE_DIR      ${HF_CKPT}_slime${SAVE_DIR_SUFFIX:-}
+#   HF_CKPT       local MODEL_NAME, or ROOT_DIR/<model basename> for downloads
+#   REF_LOAD      ROOT_DIR/<model basename>_torch_dist
+#   SAVE_DIR      ROOT_DIR/<model basename>_slime<SAVE_DIR_SUFFIX>
 #
 # Side effects:
-#   - Downloads HF weights into HF_CKPT if missing/empty.
-#   - Runs tools/convert_hf_to_torch_dist.py into REF_LOAD if missing/empty.
+#   - Downloads missing remote HF inputs; validates local/existing HF payloads.
+#   - Converts into an empty REF_LOAD; reuses only SHA-verified conversion caches.
 #   - If SAVE_DIR is non-empty, prompts to overwrite (rm -rf) or stop, unless
 #     SAVE_DIR_ON_EXIST is preset. "resume" leaves SAVE_DIR alone so slime's
 #     --load picks up the last checkpoint.
@@ -40,35 +40,52 @@ _dir_has_content() {
     [ -d "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]
 }
 
-# -------------------- 1. HF download --------------------
-if _dir_has_content "${HF_CKPT}"; then
-    echo "[setup] HF_CKPT exists with content: ${HF_CKPT}"
-else
+# -------------------- 1. HF input --------------------
+if [ -d "${MODEL_NAME}" ]; then
+    HF_CKPT="$(cd -- "${MODEL_NAME}" && pwd)"
+elif ! _dir_has_content "${HF_CKPT}"; then
     echo "[setup] downloading ${MODEL_NAME} -> ${HF_CKPT}"
     mkdir -p "${HF_CKPT}"
-    huggingface-cli download "${MODEL_NAME}" --local-dir "${HF_CKPT}"
-fi
-
-# -------------------- 2. HF -> torch_dist conversion --------------------
-if _dir_has_content "${REF_LOAD}"; then
-    echo "[setup] REF_LOAD exists with content: ${REF_LOAD}"
-else
-    echo "[setup] converting HF -> torch_dist: ${HF_CKPT} -> ${REF_LOAD}"
-    if [ "${#MODEL_ARGS[@]}" -eq 0 ]; then
-        echo "ERROR: MODEL_ARGS is empty — source scripts/models/<model>.sh before this helper." >&2
+    python3 - "${MODEL_NAME}" "${HF_CKPT}" <<'PY'
+import sys
+from huggingface_hub import snapshot_download
+snapshot_download(repo_id=sys.argv[1], local_dir=sys.argv[2])
+PY
+    if [ "$?" -ne 0 ]; then
+        echo "ERROR: model download failed; partial files were preserved." >&2
         exit 1
     fi
-    _convert_args=(
-        "${MODEL_ARGS[@]}"
-        --hf-checkpoint "${HF_CKPT}"
-        --save "${REF_LOAD}"
-    )
-    if [ -n "${ROTARY_BASE:-}" ]; then
-        _convert_args+=(--rotary-base "${ROTARY_BASE}")
+fi
+
+if [ "${#MODEL_ARGS[@]}" -eq 0 ]; then
+    echo "ERROR: MODEL_ARGS is empty; source the model configuration first." >&2
+    exit 1
+fi
+_converter="${SLIME_ROOT}/tools/convert_hf_to_torch_dist.py"
+_identity_args=("${MODEL_ARGS[@]}")
+if [ -n "${ROTARY_BASE:-}" ]; then
+    _identity_args+=(--rotary-base "${ROTARY_BASE}")
+fi
+_cache_identity="$(python3 -m chorus.checkpoint_cache identity \
+    --hf "${HF_CKPT}" --converter "${_converter}" -- "${_identity_args[@]}")" || exit 1
+
+# -------------------- 2. validated HF -> torch_dist cache --------------------
+if _dir_has_content "${REF_LOAD}"; then
+    python3 -m chorus.checkpoint_cache verify \
+        --native "${REF_LOAD}" --expected "${_cache_identity}" || exit 1
+    echo "[setup] verified completed conversion cache: ${REF_LOAD}"
+else
+    echo "[setup] converting HF -> torch_dist: ${HF_CKPT} -> ${REF_LOAD}"
+    if PYTHONPATH=${PYTHONPATH:-/root/Megatron-LM} torchrun --nproc_per_node 1 \
+        "${_converter}" "${_identity_args[@]}" \
+        --hf-checkpoint "${HF_CKPT}" --save "${REF_LOAD}"; then
+        python3 -m chorus.checkpoint_cache seal \
+            --native "${REF_LOAD}" --expected "${_cache_identity}" \
+            --hf "${HF_CKPT}" --converter "${_converter}" -- "${_identity_args[@]}" || exit 1
+    else
+        echo "ERROR: HF conversion failed; incomplete cache was preserved." >&2
+        exit 1
     fi
-    PYTHONPATH=${PYTHONPATH:-/root/Megatron-LM} torchrun --nproc_per_node 1 \
-        "${SLIME_ROOT}/tools/convert_hf_to_torch_dist.py" \
-        "${_convert_args[@]}"
 fi
 
 # -------------------- 3. SAVE_DIR overwrite/resume/stop --------------------

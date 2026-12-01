@@ -48,3 +48,21 @@ Total horizon affects scheduling. Interrupting a 1000-step run after100 steps
 is not equivalent to configuring100 total steps. Deadline guards and verified
 resume retention are site responsibilities; the package does not delete
 resume files or upload model artifacts automatically unless explicitly enabled.
+
+## Initialization Cache Integrity
+
+HF inputs require valid model/tokenizer metadata, all indexed safetensors shards
+and consistent tensor payload lengths. A supplied SHA256SUMS is checked too.
+Converted base-model caches are distinct from training resume checkpoints.
+Only a successful conversion can publish .chorus-conversion.json; reuse checks
+the HF payload hashes, converter source hash, conversion arguments and every
+native cache file hash. These CPU checks do not prove GPU tensor semantics.
+
+Incomplete, changed or legacy unmarked caches are rejected, never automatically
+deleted or adopted. Preserve them and use a fresh empty RUN_DIR to rebuild from
+the independently verified HF source. Do not manually manufacture a completion
+marker for an old cache. Full-file hashing adds CPU/disk startup work.
+
+An existing local MODEL_NAME directory is read directly, even outside ROOT_DIR.
+Cache/output paths remain under ROOT_DIR, so use a unique empty output directory
+for a new experiment. Resume selection and reservation guards remain separate.
