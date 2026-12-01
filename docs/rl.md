@@ -4,6 +4,9 @@ Use a dedicated two-GPU student container and an external working EDA adapter.
 Read installation.md and data.md first. Source your site settings from outside
 Git. Supply MODEL_NAME (SFT initialization), ROOT_DIR, a unique SAVE_DIR_SUFFIX,
 TRAIN_DATASET and EVAL_DATASET. Keep optional artifact upload disabled.
+The fresh-RL template disables the historical fixed RL-step999 reference hash
+check because its input is SFT. Independently verify your SFT snapshot SHA;
+this override does not validate or replace that integrity check.
 
 ```bash
 python -m chorus plan configs/rl.json

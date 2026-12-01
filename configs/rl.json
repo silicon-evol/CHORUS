@@ -19,6 +19,7 @@
     "${EVAL_DATASET}",
     "--dataset-step-offset",
     "0",
-    "--skip-eval-before-train"
+    "--skip-eval-before-train",
+    "--no-verify-student-step999"
   ]
 }

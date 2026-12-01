@@ -14,5 +14,7 @@
     "resolved image digest and runtime package lock",
     "data access and redistribution review",
     "CHORUS additions license approval"
-  ]
+  ],
+  "fresh_recursive_clone_verified": true,
+  "editable_install_and_console_entry_verified": true
 }
