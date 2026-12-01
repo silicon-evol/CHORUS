@@ -51,13 +51,13 @@ sample counts and data order are unchanged.
 
 ## Historical local-only limits (superseded by remote follow-up)
 
-The full training-image attempt was stopped during large base-layer download
-because of slow external transfer, before runtime dependency installation.
-Downloaded Docker cache is retained. The separate SGLang wheel reference
-download also did not complete, so patch application against the real base
-image has not been established. Resume the documented runtime target build;
-it does not require GPU devices.
+The initial local training-image attempt was stopped during a slow base-layer
+download, before runtime installation. A separate local SGLang wheel download
+also did not complete. Task-specific local image/container/download caches
+were subsequently removed.
 
-No GPU experiment, real EDA job, teacher service or Ray job was started.
-Hardware-dependent imports, exact runtime package inventory and end-to-end
-reproduction remain pending. CPU mocks are not measurements of model quality.
+Those early limits are historical, not current build blockers: the remote
+CPU follow-up above completed the actual training-image build, patch application,
+runtime import checks and package inventory. No GPU experiment, real EDA job,
+teacher service or Ray job was started. GPU execution and end-to-end
+reproduction remain pending; CPU tests are not model-quality measurements.

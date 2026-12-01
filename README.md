@@ -10,7 +10,7 @@ No simulator, license, model weights, datasets or credentials are bundled.
 ## Quick Start
 
 ```bash
-git clone --branch refactor/modular-release --recurse-submodules https://github.com/silicon-evol/CHORUS.git
+git clone --branch main --recurse-submodules https://github.com/silicon-evol/CHORUS.git
 cd CHORUS
 python scripts/check_dependencies.py
 python -m pip install --no-deps -e .
@@ -41,6 +41,7 @@ dataset access, and a real EDA adapter. See [installation](docs/installation.md)
 | Audit reproducibility | [Reproduction](docs/reproduction.md) |
 | Resolve failures | [Troubleshooting](docs/troubleshooting.md) |
 | Inspect CPU readiness and remaining blockers | [CPU review](docs/cpu_review.md) |
+| Audit implementation against the release plan | [Release audit](docs/release_audit.md) |
 
 ## Repository Boundary
 

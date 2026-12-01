@@ -3,7 +3,7 @@
 Use Linux for the relative symlink and GPU runtime. Read access to all three
 private GitHub repositories is required; CHORUS access alone is insufficient.
 
-1. Clone the refactor/modular-release branch with --recurse-submodules.
+1. Clone the main branch with --recurse-submodules.
 2. Run python scripts/check_dependencies.py. Never use submodule update --remote.
 3. Install the lightweight package: python -m pip install --no-deps -e .
 4. Run PYTHONPATH=src python -m unittest discover -s tests -v.

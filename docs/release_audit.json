@@ -1,0 +1,138 @@
+{
+  "date": "2026-12-01",
+  "audited_merge_commit": "6ccc408056b0e685ef918769aa08396bcc474aef",
+  "baseline_commit": "fa45ebf404ab128fc8835a8862189c6c18d2798b",
+  "scope": "Original modular-release objectives, grouped into 14 auditable outcomes; counts are not an effort-completion percentage.",
+  "counts": {
+    "complete": 7,
+    "not_done": 1,
+    "partial": 5,
+    "not_verified": 1
+  },
+  "gpu_used": false,
+  "model_or_dataset_downloaded": false,
+  "evidence": {
+    "merged_main": "6ccc408056b0e685ef918769aa08396bcc474aef",
+    "baseline": "fa45ebf404ab128fc8835a8862189c6c18d2798b",
+    "source_comparison": {
+      "runtime_checked": 355,
+      "llm4cov_checked": 33
+    },
+    "source_mismatches": [],
+    "root_doc_broken_links": [],
+    "checks": {
+      "scripts/check_dependencies.py": {
+        "exit_code": 0,
+        "summary": "third_party/slime: pinned commit OK\nthird_party/llm4cov: pinned commit OK"
+      },
+      "scripts/check_layout.py": {
+        "exit_code": 0,
+        "summary": "Source layout and llm4cov compatibility bridge: OK"
+      }
+    },
+    "post_merge_root_tests": 27,
+    "post_merge_inherited_tests": 22,
+    "gpu_used": false,
+    "network_disabled": true
+  },
+  "items": [
+    {
+      "id": "root_layout",
+      "status": "complete",
+      "objective": "CHORUS-owned root package and lightweight CLI",
+      "evidence": "README.md; src/chorus; pyproject.toml",
+      "assessment": "Root no longer presents itself as Slime."
+    },
+    {
+      "id": "dependency_boundary",
+      "status": "complete",
+      "objective": "Commit-pinned external source repositories",
+      "evidence": "DEPENDENCIES.json; .gitmodules; scripts/check_dependencies.py",
+      "assessment": "Two root-level submodules and a relative compatibility bridge; both pins and clean trees verified."
+    },
+    {
+      "id": "algorithm_extraction",
+      "status": "not_done",
+      "objective": "Extract CHORUS algorithm plugins from patched runtime",
+      "evidence": "MIGRATION.json; docs/architecture.md",
+      "assessment": "Rollout, gate, worker and losses still live in patched Slime. No clean-upstream/minimal-patch claim."
+    },
+    {
+      "id": "behavior_preservation",
+      "status": "complete",
+      "objective": "Preserve implementation during structural migration",
+      "evidence": "Git blob comparison against baseline",
+      "assessment": "355 runtime and 33 llm4cov Python/Shell/patch files match the baseline byte-for-byte. This is not GPU numerical-equivalence evidence."
+    },
+    {
+      "id": "root_documentation",
+      "status": "complete",
+      "objective": "Replace product-level legacy documentation",
+      "evidence": "README.md; docs/",
+      "assessment": "One root README and CHORUS-specific installation, architecture, RL, OPD, eval, model, data and adapter guides. All explicit root-doc Markdown links resolve."
+    },
+    {
+      "id": "dependency_documentation",
+      "status": "partial",
+      "objective": "Remove ambiguity from inherited usage guides",
+      "evidence": "third_party/slime/README.md; third_party/slime/examples/agentic_cov/README.md; third_party/llm4cov/README.md",
+      "assessment": "Upstream attribution is retained, but legacy deployment/vendor/SSH instructions remain. Add clear historical banners and links to canonical CHORUS guides; do not blindly delete notices."
+    },
+    {
+      "id": "workflow_portability",
+      "status": "partial",
+      "objective": "Run RL, OPD and eval on another server",
+      "evidence": "configs/rl.json; configs/opd_best_skip.json; docs/deployment.md; docs/evaluation.md",
+      "assessment": "Dry-run and parser checks pass. Non-default seeds are explicitly rejected; deployment is an operator-reviewed recipe, not a tested complete launcher. Evaluation guide still requires assembling exact pinned CLI options."
+    },
+    {
+      "id": "external_eda_boundary",
+      "status": "complete",
+      "objective": "Keep commercial EDA external with a client contract",
+      "evidence": "docs/eda_adapter.md; src/chorus/eda_contract.py; tests/test_local_eda_protocol.py",
+      "assessment": "Result validation, synthetic mock and actual local file-queue protocol tests exist. Delivering a commercial EDA server is intentionally out of scope."
+    },
+    {
+      "id": "model_interface",
+      "status": "complete",
+      "objective": "Identify and verify the four model exports",
+      "evidence": "configs/models.json; scripts/download_model.py; src/chorus/artifacts.py",
+      "assessment": "Pinned revisions, payload SHA256, metadata and shard-reference checks implemented. This does not verify inference quality or publish model access."
+    },
+    {
+      "id": "data_provenance",
+      "status": "partial",
+      "objective": "Make experiment inputs and reproduction provenance explicit",
+      "evidence": "docs/data.md; docs/reproduction.md; examples/data/codev_shape.json",
+      "assessment": "Schema and provenance requirements documented; only a synthetic shape example is bundled. Original ordered data snapshots and redistribution/access approval remain external."
+    },
+    {
+      "id": "environment_reproducibility",
+      "status": "partial",
+      "objective": "Pin build/runtime environment sufficiently for reproduction",
+      "evidence": "docker/Dockerfile; DEPENDENCIES.json; environment/runtime-packages.json",
+      "assessment": "Base-image digests and 340 installed-package records exist; complete wheel/source hashes are not locked, and some Docker installs use version ranges. Inventory is not an installable lock."
+    },
+    {
+      "id": "cpu_validation",
+      "status": "complete",
+      "objective": "Run feasible no-GPU integration checks",
+      "evidence": "VALIDATION.json; tests/; docs/cpu_review.md",
+      "assessment": "Full runtime image built on CPU. Post-merge rerun: 27 root tests + 22 inherited OPD tests pass with no GPU devices and network disabled."
+    },
+    {
+      "id": "hardware_eda_validation",
+      "status": "not_verified",
+      "objective": "Verify hardware deployment and real simulator end to end",
+      "evidence": "VALIDATION.json; docs/deployment.md",
+      "assessment": "No fresh GPU training, Teacher/worker topology smoke or real-EDA reproduction was run. Requires a future authorized GPU allocation and site EDA adapter."
+    },
+    {
+      "id": "release_governance",
+      "status": "partial",
+      "objective": "Prepare a genuinely shareable public release",
+      "evidence": "LICENSE; THIRD_PARTY_NOTICES.md; docs/reproduction.md",
+      "assessment": "Repositories remain private. CHORUS-specific license approval, dependency-reader access and model/data distribution terms must be settled before publication."
+    }
+  ]
+}

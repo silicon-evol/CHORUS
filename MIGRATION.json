@@ -7,5 +7,7 @@
     "orchestration",
     "contract_validation"
   ],
-  "old_snapshot_preserved_on_main": true
+  "old_snapshot_preserved_in_git_history": true,
+  "modular_layout_merged_into_main": true,
+  "modular_layout_merge_commit": "6ccc408056b0e685ef918769aa08396bcc474aef"
 }
