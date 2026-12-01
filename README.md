@@ -57,7 +57,8 @@ step999; released OPD is step99.
 ## Status
 
 Do not interpret this candidate as a tested end-to-end reproduction. Static,
-CPU and fresh-clone validation is recorded in VALIDATION.json. GPU image build,
-real EDA and full experiments require separate verification. Licensing of
+CPU and fresh-clone validation is recorded in VALIDATION.json. The training image
+also builds on a CPU host; GPU execution, real EDA and full experiments still
+require separate verification. Licensing of
 CHORUS-specific additions and data redistribution remains pending. All three
 GitHub repositories and model releases remain private.

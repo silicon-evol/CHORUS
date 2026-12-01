@@ -1,5 +1,22 @@
 # CPU Readiness Review
 
+## Remote CPU follow-up
+
+The training image now builds successfully on a remote CPU-only host. Both
+SGLang patches applied in the actual base image, and the CUDA extension
+compiled without exposing GPU devices. Slime, llm4cov, Torch and Transformers
+imported successfully in a network-disabled, read-only runc container.
+
+49 CPU tests passed: 27 CHORUS tests and 22 inherited OPD tests. The latter
+require a writable temporary /root/.cache for the FlashInfer log file; no GPU
+devices or network were enabled. Earlier read-only failures remain in the
+external audit logs and are not silently discarded.
+
+The runtime package inventory records 340 distributions, including
+1 unnamed metadata entry. It is an inventory, not a complete
+standalone source/wheel lock. Exact image IDs and the validated source revision
+are in VALIDATION.json. GPU execution and real EDA remain untested.
+
 ## Resolved integration issues
 
 1. A Python wrapper around the inherited launcher could be killed by that
@@ -32,7 +49,7 @@ sample counts and data order are unchanged.
 - Current model repository revisions and the training base-image digest are
   recorded without downloading model weights.
 
-## Incomplete and not represented as passed
+## Historical local-only limits (superseded by remote follow-up)
 
 The full training-image attempt was stopped during large base-layer download
 because of slow external transfer, before runtime dependency installation.
