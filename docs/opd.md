@@ -26,6 +26,9 @@ During an authorized GPU allocation, start it with:
 CHORUS_DEDICATED_CONTAINER=1 python -m chorus plan configs/opd_best_skip.json --execute
 ```
 
+Training and prompt-order seeds are independent config fields as in [RL](rl.md).
+Keep defaults1234/42 unless intentionally running a new-seed comparison.
+
 ## Reference Configuration
 
 | Setting | Value |

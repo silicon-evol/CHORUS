@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class LauncherParser(unittest.TestCase):
     def check_recipe(self, name, expected):
         spec = json.loads((ROOT / "configs" / name).read_text())
-        source = (ROOT / "third_party/slime" / spec["launcher"]).read_text()
+        source = (ROOT / spec["launcher"]).read_text()
         marker = "# clean up stale ray / sglang / python from prior runs"
         self.assertEqual(source.count(marker), 1)
         prefix = source.split(marker)[0]

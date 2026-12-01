@@ -3,6 +3,11 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 paths = [
+    "src/chorus/agentic/rollout.py",
+    "src/chorus/agentic/opd_worker.py",
+    "src/chorus/backends/megatron.py",
+    "src/chorus/opd.py",
+    "scripts/train.sh",
     "third_party/slime/examples/agentic_cov/run-qwen3-4B-2xH100.sh",
     "third_party/slime/examples/agentic_cov/opd_worker.py",
     "third_party/llm4cov/scripts/batch_query_eval.py",

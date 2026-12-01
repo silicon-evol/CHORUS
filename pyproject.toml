@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "chorus-experiments"
 version = "0.1.0"
-description = "CHORUS experiment orchestration and adapter contracts"
+description = "CHORUS coverage-driven RL and reward-gated on-policy distillation"
 requires-python = ">=3.10"
 dependencies = []
 

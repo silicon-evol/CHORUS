@@ -1,71 +1,68 @@
-# Private-Bridge Deployment Reference
+# Container Deployment
 
-This reference needs operator review. No GPU service was launched during
-source packaging to validate the topology.
+The Compose reference isolates each process in its own PID namespace and uses
+an outbound-capable private bridge. It publishes no Ray, worker or teacher
+ports. Worker receives no GPU devices. GPU UUIDs are selected explicitly.
 
-## Isolation
+## Prepare
 
-- Student container: GPU0/1 and a dedicated default PID namespace.
-- Worker container: CPU only, separate from Student.
-- Each teacher: its own container and GPU2 or GPU3.
-- One user-defined Docker bridge, e.g. chorus-net; no host-published
-  teacher, worker or Ray ports. Never use --pid=host.
-- Outbound routing to the external EDA service must work; a Docker internal
-  network without outbound routing would block EDA.
-- Use unique container names and never replace another experiment's containers.
+1. Build the runtime image using [installation.md](installation.md).
+2. Verify complete model exports and datasets.
+3. Copy configs/deployment.env.example to an absolute path outside Git.
+   Set DEPLOYMENT_ENV to that same path, use a unique COMPOSE_PROJECT_NAME,
+   RUN_NAMESPACE and empty RUN_DIR, and populate actual model/data paths.
+4. Set the allocated GPU UUIDs. For RL only STUDENT_GPU0/1 are used; teacher
+   fields may retain unused placeholders. Never select another user's devices.
+5. Copy configs/rl.json or configs/opd_best_skip.json to TRAIN_CONFIG_FILE,
+   outside Git. Set both seeds in that per-run JSON. It is mounted read-only,
+   so changing a run config does not require rebuilding the image.
+6. Configure the external EDA endpoint and mount only its dedicated SFTP key.
+   Add a fresh nonempty OPD_HTTP_TOKEN to the external env file for OPD.
+   Student and worker must share this credential. Do not print rendered config.
+7. TRAIN_DATASET/EVAL_DATASET use container paths under /datasets.
+   The verified student is mounted at /data/student. Resume requires a reviewed
+   native checkpoint, not an HF weights-only export.
 
-Build chorus:local. Verify models before mounting them read-only, prepare
-writable output/queue mounts, and load credentials from external files.
-All components must share the run namespace and OPD HTTP credential.
+```bash
+export SITE_ENV=/absolute/path/site.env
+docker compose --env-file "$SITE_ENV" -f docker/compose.yaml config --quiet
+```
 
-## Teachers
+This command parses configuration only. It does not start services or verify
+the GPU allocation, EDA service or model contents. Set the config seeds before
+launch as described in [rl.md](rl.md).
 
-Names: chorus-teacher-stage0 and chorus-teacher-stage1. Each uses the bridge
-and mounts its verified model at /model:ro. Run python3 -m sglang.launch_server
-with model-path and tokenizer-path /model, served-model-name stage0 or stage1,
-host 0.0.0.0, port8000, tp-size1, mem-fraction-static0.82 and context-length65536.
-Match the remaining flags in the pinned start-opd-teachers.sh.
+## OPD
 
-0.0.0.0 is inside the private container with no published ports, not on the host.
-The inherited teacher script removes fixed container names and publishes
-loopback ports. It is not the bridge launcher; do not run it blindly on a
-shared host.
+Only during an authorized GPU allocation:
 
-## Worker
+```bash
+docker compose --env-file "$SITE_ENV" -f docker/compose.yaml --profile opd up -d --wait stage0 stage1 worker
+docker compose --env-file "$SITE_ENV" -f docker/compose.yaml --profile opd run --rm student
+```
 
-Name: chorus-worker. Workdir: /root/slime. Run
-python -m examples.agentic_cov.opd_worker without GPU device requests.
-Supply the external EDA settings and:
+Teacher health is checked before the worker starts. Worker health includes the
+namespace; the training client also authenticates OPD requests. Match the
+teacher model labels to the routing configuration. Model mounts are read-only;
+queues, checkpoints and training logs persist under RUN_DIR.
 
-    OPD_QUEUE_TRANSPORT=http
-    OPD_HTTP_BIND=0.0.0.0
-    OPD_HTTP_PORT=19090
-    OPD_EDA_TIMEOUT=360
-    OPD_TEACHER_SCORE_POSITION_TOPK=1
-    OPD_MAX_CONCURRENT_JOBS=2
-    OPD_MAX_JOB_WORKERS=4
-    OPD_POLL_SEC=1
-    OPD_LOCAL_XFER_DIR=/data/opd_queue
+## RL
 
-Set OPD_NAMESPACE to RUN_NAMESPACE; OPD_EDA_SERVER/OPD_EDA_REPO_DIR must match
-EDA_SERVER/EDA_REPO_DIR. Supply OPD_TEACHERS_JSON with stage0 and stage1 entries:
-their URLs are http://chorus-teacher-stage0:8000/generate and
-http://chorus-teacher-stage1:8000/generate. Each entry also needs model_path,
-such as /models/stage0 or /models/stage1, mounted read-only in the worker where
-required by its scoring mode. Load OPD_HTTP_TOKEN externally.
+```bash
+docker compose --env-file "$SITE_ENV" -f docker/compose.yaml --profile rl run --rm rl
+```
 
-Check worker health, authentication and namespace before the student.
+For fresh RL, STUDENT_MODEL_DIR points to the SFT initialization, not an RL
+result. This profile starts no teachers or OPD worker.
 
-## Student
+## Stop
 
-Use the same bridge but not the worker's PID namespace. Set
-OPD_HTTP_URL=http://chorus-worker:19090, CHORUS_DEDICATED_CONTAINER=1 and
-site settings from configs/deployment.env.example. From /opt/chorus:
+```bash
+docker compose --env-file "$SITE_ENV" -f docker/compose.yaml --profile opd --profile rl stop
+```
 
-    python -m chorus plan configs/opd_best_skip.json
-
-Only inside an authorized GPU allocation, append --execute. The dry-run must
-show the bridge worker URL. Execution replaces the Python wrapper with Bash
-before inherited stale-process cleanup. Do not publish the inherited Ray
-ports to the host. Verify actual GPU UUID placement and network isolation in
-the later hardware smoke; CPU tests cannot establish that behavior.
+Use only the unique project for this run. Preserve RUN_DIR and simulator-side
+audit results. This reference has no automatic reservation deadline: deploy a
+site-approved stop guard before leaving a long job unattended. Never restart
+past an allocation boundary. Hardware placement and real EDA need a later
+authorized end-to-end smoke.

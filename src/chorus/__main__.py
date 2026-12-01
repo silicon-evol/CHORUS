@@ -1,6 +1,7 @@
 import argparse
 import json
 import os
+import sys
 from pathlib import Path
 from string import Template
 
@@ -12,12 +13,18 @@ ROOT = Path(__file__).resolve().parents[2]
 def plan(path, environment=None):
     environment = os.environ if environment is None else environment
     spec = json.loads(Path(path).read_text())
-    # The historical runtime pins these defaults; do not silently fake seed support.
-    if (spec["train_seed"], spec["rollout_seed"]) != (1234, 42):
-        raise ValueError("Non-default seeds require a separately validated runtime launcher.")
+    if spec.get("kind") == "evaluation":
+        substitutions = {"SERVE_BASE_URL": "http://127.0.0.1", "SERVE_PORT": "8000", **environment}
+        args = [Template(arg).substitute(substitutions) for arg in spec["args"]]
+        from chorus.runtime import llm4cov_root
+        return [sys.executable, str(llm4cov_root(environment) / spec["launcher"]), *args]
+    seeds = (spec["train_seed"], spec["rollout_seed"])
+    if any(type(seed) is not int or not 0 <= seed < 2**32 for seed in seeds):
+        raise ValueError("Seeds must be integers in [0, 2**32).")
     substitutions = {"OPD_HTTP_URL": "http://127.0.0.1:19090", **environment}
     args = [Template(arg).substitute(substitutions) for arg in spec["args"]]
-    return ["bash", str(ROOT / "third_party/slime" / spec["launcher"]), *args]
+    return ["bash", str(ROOT / spec["launcher"]), "--train-seed", str(seeds[0]),
+            "--rollout-seed", str(seeds[1]), *args]
 
 
 def main():
@@ -39,7 +46,9 @@ def main():
         return
     if os.environ.get("CHORUS_DEDICATED_CONTAINER") != "1":
         parser.error("Execution requires CHORUS_DEDICATED_CONTAINER=1 in an isolated training container.")
-    for name in ("MODEL_NAME", "ROOT_DIR", "SAVE_DIR_SUFFIX", "EDA_TRANSPORT"):
+    evaluation = json.loads(Path(args.config).read_text()).get("kind") == "evaluation"
+    required = ("EDA_TRANSPORT",) if evaluation else ("MODEL_NAME", "ROOT_DIR", "SAVE_DIR_SUFFIX", "EDA_TRANSPORT")
+    for name in required:
         if not os.environ.get(name):
             parser.error("Missing deployment setting: " + name)
     if "--use-opd-relay" in command and not os.environ.get("OPD_HTTP_TOKEN"):
@@ -57,7 +66,10 @@ def main():
             parser.error("EDA_SFTP_KEY must point to a mounted credential file.")
     elif os.environ["EDA_TRANSPORT"] != "local":
         parser.error("EDA_TRANSPORT must be local or sftp.")
-    os.chdir(ROOT / "third_party/slime")
+    from chorus.runtime import runtime_root
+    os.environ["CHORUS_ROOT"] = str(ROOT)
+    os.environ["CHORUS_RUNTIME_ROOT"] = str(runtime_root())
+    os.chdir(runtime_root())
     # Replace this Python process: the inherited launcher cleans stale Python jobs.
     os.execvpe(command[0], command, os.environ.copy())
 

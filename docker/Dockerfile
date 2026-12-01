@@ -1,7 +1,8 @@
 ARG BASE_IMAGE=slimerl/slime@sha256:ffdd54cdcd122412fec46aca6659a577da9d4f950bcf36ffc1d5b734231c8dea
 FROM python@sha256:80f5d259a5969c86f6c92145d572de4a68c68e0edd28d4367dec0fb411b42af3 AS cpu-check
 WORKDIR /opt/chorus
-RUN pip install 'setuptools==75.8.0' 'wheel==0.45.1'
+COPY requirements/cpu.txt /tmp/chorus-cpu.txt
+RUN pip install --require-hashes -r /tmp/chorus-cpu.txt
 COPY . .
 RUN pip install --no-deps --no-build-isolation -e .
 RUN python scripts/check_layout.py && python -m unittest discover -s tests -v
@@ -23,11 +24,18 @@ RUN cd /sgl-workspace/sglang && \
 RUN test -f /root/slime/third_party/llm4cov_oss/src/llm4cov/eda_client/xfer_client.py
 RUN cd /root/slime && pip install --no-deps --no-build-isolation -e .
 RUN cd /root/slime/slime/backends/megatron_utils/kernels/int4_qat && \
-    TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST}" MAX_JOBS="${MAX_JOBS}" pip install . --no-build-isolation
-RUN pip install paramiko && \
-    pip install --no-deps -e /root/slime/third_party/llm4cov_oss && \
-    pip install 'tree-sitter>=0.25.2' 'tree-sitter-systemverilog>=0.3.1'
-COPY . /opt/chorus
+    TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST}" MAX_JOBS="${MAX_JOBS}" pip install . --no-build-isolation --no-deps
+COPY requirements/runtime.txt /tmp/chorus-runtime.txt
+RUN pip install --require-hashes -r /tmp/chorus-runtime.txt && \
+    pip install --no-deps --no-build-isolation -e /root/slime/third_party/llm4cov_oss
+COPY pyproject.toml README.md DEPENDENCIES.json LICENSE THIRD_PARTY_NOTICES.md /opt/chorus/
+COPY licenses /opt/chorus/licenses
+COPY src /opt/chorus/src
+COPY scripts /opt/chorus/scripts
+COPY configs /opt/chorus/configs
+ENV CHORUS_RUNTIME_ROOT=/root/slime
+ENV CHORUS_LLM4COV_ROOT=/root/slime/third_party/llm4cov_oss
+ENV PYTHONPATH=/opt/chorus/src:/root/slime:/root/Megatron-LM
 RUN pip install --no-deps --no-build-isolation -e /opt/chorus
 WORKDIR /opt/chorus
 ENTRYPOINT []

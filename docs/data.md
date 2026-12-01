@@ -21,6 +21,6 @@ private original training snapshot has not yet been released; fresh users need
 maintainer-provided data access or their own compatible dataset. Alternative
 data supports running the system but does not reproduce paper numbers.
 
-Training seed and rollout-order seed are distinct. The current pinned launcher
-uses the historical 1234/42 pair; changing environment names alone does not
-change the launcher's seeds. Non-default seeds require a reviewed launcher.
+Training seed and rollout-order seed are distinct config fields. Use
+train_seed and rollout_seed in the run config; both reach the actual runtime
+arguments. Preserve row order and both seeds when resuming.

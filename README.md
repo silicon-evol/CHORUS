@@ -44,9 +44,9 @@ dataset access, and a real EDA adapter. See [installation](docs/installation.md)
 ## Repository Boundary
 
 CHORUS owns orchestration, configurations, adapter contracts and documentation.
-Patched Slime and llm4cov are separate commit-pinned submodules under
-third_party/. The algorithm integration still resides in the patched runtime;
-it has not been rewritten or presented as vanilla upstream Slime.
+The CHORUS algorithms live under src/chorus. Patched Slime and llm4cov are
+separate commit-pinned submodules under third_party/. Slime retains backend
+integration hooks; it is not presented as vanilla upstream Slime.
 See DEPENDENCIES.json and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 Reference OPD uses a Stage 2 RL student and Stage 0/1 RL teachers. Stage names
@@ -59,7 +59,7 @@ step999; released OPD is step99.
   service and compatible NVIDIA GPUs are required for training and evaluation.
 - CPU tests cover orchestration and protocol behavior, not GPU execution,
   simulator integration or reproduction of paper results.
-- The reference launcher currently supports training seed1234 and rollout-order
-  seed42. Algorithm integration remains in the patched runtime.
+- Training and prompt-order seeds are independent config fields. Reference
+  defaults are1234/42; each run needs its own output namespace.
 - CHORUS-specific licensing and data redistribution terms remain pending;
   see [LICENSE](LICENSE) and [third-party notices](THIRD_PARTY_NOTICES.md).

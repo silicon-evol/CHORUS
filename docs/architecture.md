@@ -1,29 +1,26 @@
-# Architecture and Code Ownership
+# Architecture
 
-CHORUS orchestrates Slime training, SGLang sampling, an OPD worker and an external
-EDA adapter. Data flows: task -> student/teacher generation -> EDA feedback ->
-routing and eligibility -> teacher scores -> training loss -> checkpoint.
+CHORUS owns the experiment implementation:
 
-Teacher generation can overlap student generation. Teacher forced scoring needs
-the student sequence. The next ReAct round depends on the previous student
-responses, EDA feedback and worst-candidate selection; rounds are not independent.
+- src/chorus/agentic: dataset adapters, multi-round rollout, coverage reward,
+  reward gating, teacher exchange and OPD worker.
+- src/chorus/opd.py: top-K control-variate statistics.
+- src/chorus/backends: OPD advantages and the policy objective.
+- scripts/train.sh: two-GPU training launch and checkpoint setup.
+- configs: explicit RL, OPD and evaluation recipes.
 
-## Dependency boundaries
+The commit-pinned Slime dependency owns training/distributed tensor plumbing,
+SGLang integration and checkpoint handling. Its compatibility modules forward
+to CHORUS; they do not contain a second algorithm implementation.
+The llm4cov dependency supplies parsing, dataset loading, EDA transport and
+the evaluator. Both pins are recorded in DEPENDENCIES.json.
 
-- third_party/slime/slime: training backend, patched integration and losses.
-- third_party/slime/examples/agentic_cov: CHORUS rollout, gate and OPD worker.
-- third_party/llm4cov: context/data parsing, EDA client and evaluation.
-- src/chorus: lightweight orchestration and contract checks, not a second loss implementation.
+Slime still contains integration hooks and rollout tensor-field plumbing.
+It is a maintained patched runtime, not interchangeable with upstream main.
+Only use the pinned pair with the matching CHORUS revision.
 
-Both dependencies are root-level submodules pinned in DEPENDENCIES.json.
-The runtime has a relative compatibility symlink to the sibling llm4cov
-submodule. This preserves imports without duplicating source. Docker explicitly
-copies both trees into the historical runtime layout.
-
-These are project-maintained source snapshots with upstream notices, not an
-assertion of a known clean upstream base commit. A minimal upstream diff and
-migration of algorithm plugins out of the runtime remain future work. Do not
-replace either submodule with upstream main or update it independently.
-
-The patched runtime is part of the implementation, not an interchangeable
-vanilla Slime dependency. Keep its pinned version when running these recipes.
+Data flow: task -> generation -> EDA feedback -> routing and eligibility ->
+teacher scores -> objective -> checkpoint. Teacher generation can overlap
+student generation; forced scoring depends on the student sequence. ReAct
+rounds remain sequential because later prompts use earlier responses and EDA
+feedback. The EDA service itself is site-owned and is not distributed here.

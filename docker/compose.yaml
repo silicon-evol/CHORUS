@@ -1,0 +1,114 @@
+name: ${COMPOSE_PROJECT_NAME:?Set a unique project name}
+x-runtime: &runtime
+  image: ${CHORUS_IMAGE:-chorus:local}
+  entrypoint: []
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  shm_size: 32gb
+  restart: "no"
+  stop_grace_period: 60s
+x-student: &student
+  <<: *runtime
+  env_file: ["${DEPLOYMENT_ENV:?Set the absolute site env-file path}"]
+  environment:
+    CHORUS_DEDICATED_CONTAINER: "1"
+    CHORUS_RUNTIME_ROOT: /root/slime
+    MODEL_NAME: /data/student
+    ROOT_DIR: /data
+    OPD_HTTP_URL: http://worker:19090
+    EDA_SFTP_KEY: /run/secrets/eda_sftp
+    WANDB_MODE: offline
+  volumes:
+    - "${RUN_DIR:?Set a writable run directory}:/data"
+    - "${STUDENT_MODEL_DIR:?Set a verified model directory}:/data/student:ro"
+    - "${DATASET_DIR:?Set the dataset directory}:/datasets:ro"
+    - "${EDA_KEY_FILE:?Set the single-purpose EDA key}:/run/secrets/eda_sftp:ro"
+    - "${TRAIN_CONFIG_FILE:?Set the per-run config file}:/run/config/train.json:ro"
+  deploy:
+    resources:
+      reservations:
+        devices:
+          - driver: nvidia
+            device_ids: ["${STUDENT_GPU0:?Set a GPU UUID}", "${STUDENT_GPU1:?Set a GPU UUID}"]
+            capabilities: [gpu]
+x-teacher: &teacher
+  <<: *runtime
+  healthcheck:
+    test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
+    start_period: 120s
+    interval: 10s
+    timeout: 6s
+    retries: 60
+services:
+  stage0:
+    <<: *teacher
+    profiles: [opd]
+    volumes: ["${STAGE0_MODEL_DIR:?Set teacher model directory}:/model:ro"]
+    command: [python, -m, sglang.launch_server, --model-path, /model, --tokenizer-path, /model, --served-model-name, stage0, --host, 0.0.0.0, --port, "8000", --tp-size, "1", --trust-remote-code, --mem-fraction-static, "0.82", --context-length, "65536"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TEACHER_GPU0:?Set a GPU UUID}"]
+              capabilities: [gpu]
+  stage1:
+    <<: *teacher
+    profiles: [opd]
+    volumes: ["${STAGE1_MODEL_DIR:?Set teacher model directory}:/model:ro"]
+    command: [python, -m, sglang.launch_server, --model-path, /model, --tokenizer-path, /model, --served-model-name, stage1, --host, 0.0.0.0, --port, "8000", --tp-size, "1", --trust-remote-code, --mem-fraction-static, "0.82", --context-length, "65536"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${TEACHER_GPU1:?Set a GPU UUID}"]
+              capabilities: [gpu]
+  worker:
+    <<: *runtime
+    profiles: [opd]
+    runtime: runc
+    env_file: ["${DEPLOYMENT_ENV:?Set the absolute site env-file path}"]
+    working_dir: /root/slime
+    command: [python, -m, chorus.agentic.opd_worker]
+    environment:
+      NVIDIA_VISIBLE_DEVICES: void
+      CUDA_VISIBLE_DEVICES: ""
+      OPD_QUEUE_TRANSPORT: http
+      OPD_NAMESPACE: "${RUN_NAMESPACE:?Set a unique namespace}"
+      OPD_HTTP_BIND: 0.0.0.0
+      OPD_HTTP_PORT: "19090"
+      OPD_EDA_TIMEOUT: "360"
+      OPD_TEACHER_SCORE_POSITION_TOPK: "1"
+      OPD_MAX_CONCURRENT_JOBS: "2"
+      OPD_MAX_JOB_WORKERS: "4"
+      OPD_POLL_SEC: "1"
+      OPD_JOB_TTL: "0"
+      OPD_LOCAL_XFER_DIR: /data/opd_queue
+      OPD_EDA_SERVER: "${EDA_SERVER:?Set EDA server hint}"
+      OPD_EDA_REPO_DIR: "${EDA_REPO_DIR:?Set adapter repo path}"
+      EDA_SFTP_KEY: /run/secrets/eda_sftp
+      OPD_TEACHERS_JSON: '{"stage0":{"url":"http://stage0:8000/generate","model_path":"/models/stage0"},"stage1":{"url":"http://stage1:8000/generate","model_path":"/models/stage1"}}'
+    volumes:
+      - "${RUN_DIR}:/data"
+      - "${STAGE0_MODEL_DIR}:/models/stage0:ro"
+      - "${STAGE1_MODEL_DIR}:/models/stage1:ro"
+      - "${EDA_KEY_FILE}:/run/secrets/eda_sftp:ro"
+    depends_on:
+      stage0: {condition: service_healthy}
+      stage1: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import json,os,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:19090/healthz',timeout=5)); assert d.get('ok') and d.get('namespace')==os.environ['OPD_NAMESPACE']"]
+      interval: 10s
+      timeout: 6s
+      retries: 30
+  student:
+    <<: *student
+    profiles: [opd]
+    command: [python, -m, chorus, plan, /run/config/train.json, --execute]
+    depends_on:
+      worker: {condition: service_healthy}
+  rl:
+    <<: *student
+    profiles: [rl]
+    command: [python, -m, chorus, plan, /run/config/train.json, --execute]

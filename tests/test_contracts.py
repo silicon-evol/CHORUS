@@ -30,9 +30,9 @@ class Contracts(unittest.TestCase):
         self.assertIn("skip",args)
         self.assertNotIn("--opd-gate-stat",args)
         self.assertEqual(args[args.index("--steps")+1],"100")
-    def test_non_default_seed_rejected(self):
+    def test_invalid_seed_rejected(self):
         root=Path(__file__).resolve().parents[1]
-        spec=json.loads((root/"configs/rl.json").read_text());spec["train_seed"]=999
+        spec=json.loads((root/"configs/rl.json").read_text());spec["train_seed"]=-1
         with tempfile.TemporaryDirectory() as directory:
             p=Path(directory)/"config.json";p.write_text(json.dumps(spec))
             with self.assertRaises(ValueError):plan(p,{})

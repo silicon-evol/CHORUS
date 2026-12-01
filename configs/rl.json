@@ -1,7 +1,7 @@
 {
   "train_seed": 1234,
   "rollout_seed": 42,
-  "launcher": "examples/agentic_cov/run-qwen3-4B-2xH100.sh",
+  "launcher": "scripts/train.sh",
   "args": [
     "--elft",
     "--elfe",

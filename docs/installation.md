@@ -22,9 +22,10 @@ Dockerfile and DEPENDENCIES.json. SGLang receives the included per-position
 and IDs-only patches. CUDA extensions are compiled on CPU with the default
 TORCH_CUDA_ARCH_LIST=9.0 (Hopper); this does not prove GPU execution.
 Pass another supported architecture at build time only for a reviewed target.
-MAX_JOBS=2 bounds compilation concurrency. The base image is digest-pinned;
-additional package installation is defined by Dockerfile, not a complete
-source/wheel hash lock.
+MAX_JOBS=2 bounds compilation concurrency. The base image pins preinstalled
+packages by digest. requirements/runtime.txt locks added runtime packages and
+their dependency closure to versions and wheel SHA256 values; cpu.txt locks the
+CPU build tools. These wheel locks target CPython3.12 Linux/amd64.
 
 If your Docker installation has no buildx plugin, use DOCKER_BUILDKIT=0 before
 the build command. That uses Docker's deprecated legacy builder; installing

@@ -11,8 +11,8 @@
   Verify per-position K16 scoring and the actual patched SGLang path.
 - EDA pending: verify manifests, hashes, atomic completion, client/server auth
   and reachable private endpoints. A mock pass does not establish EDA health.
-- Seed mismatch: the inherited launcher pins rollout42. A variable name alone
-  does not parameterize it. Review changes and verify effective runtime args.
+- Seed mismatch: check train_seed/rollout_seed in the config and effective
+  --seed/--rollout-seed arguments. Keep both unchanged for a native resume.
 - Resume failure: HF weights are not native optimizer/RNG/dataset state.
 - Local tests lack Megatron: use the intended runtime image for those tests;
   do not stub core training dependencies and report the tests as passed.

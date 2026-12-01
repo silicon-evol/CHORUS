@@ -1,29 +1,50 @@
 # Agentic RL
 
-Use a dedicated two-GPU student container and an external working EDA adapter.
-Read installation.md and data.md first. Source your site settings from outside
-Git. Supply MODEL_NAME (SFT initialization), ROOT_DIR, a unique SAVE_DIR_SUFFIX,
-TRAIN_DATASET and EVAL_DATASET. Keep optional artifact upload disabled.
-The fresh-RL template disables the historical fixed RL-step999 reference hash
-check because its input is SFT. Independently verify your SFT snapshot SHA;
-this override does not validate or replace that integrity check.
+Use a dedicated two-GPU container and a working external EDA adapter.
+Prepare model/data and deployment using [deployment.md](deployment.md).
+Fresh RL initializes from the matching SFT export, not the released RL result.
+
+## Configuration
+
+configs/rl.json sets 1000 steps, save/eval interval50, prompt batch2,
+four student samples per prompt and two sequential agentic rounds.
+
+train_seed controls training RNG; rollout_seed controls prompt ordering.
+Set both integer fields explicitly in a per-run config. Defaults1234/42
+preserve the reference launcher behavior. They are forwarded to Megatron's
+--seed and Slime's --rollout-seed, respectively. Changing an unrelated
+environment variable does not change the seeds.
+
+Use a unique output directory and suffix for each run. The template disables
+the historical RL-step999 reference hash check because fresh RL uses SFT.
+Verify the SFT payload independently rather than treating that override as an
+integrity check.
+
+## Launch
+
+Inside a dedicated runtime container, preview and then execute:
 
 ```bash
 python -m chorus plan configs/rl.json
 CHORUS_DEDICATED_CONTAINER=1 python -m chorus plan configs/rl.json --execute
 ```
 
-The first command only displays argv; the second really starts training and
-must run only during an authorized GPU allocation. The example requests 1000
-steps, save/eval interval 50, prompt batch 2, four student samples and two
-agentic rounds through the pinned two-GPU launcher. It is a launch template,
-not a claim that every paper run used exactly this deployment configuration.
+Execution requires an authorized GPU allocation. The launcher refuses to clean
+processes outside an explicitly marked Docker/Podman container. Never share
+its PID namespace with workers or another experiment.
 
-For a smoke test create a separate config with --steps 1 and a separate output
-suffix. Do not call it an experiment replication. Confirm one completed perf
-step, finite loss/reward, successful real EDA and no Ray failure.
+For a smoke, use a separate config/output with one step. Verify finite loss and
+reward, successful real EDA and one completed perf step; this is not an
+experiment replication.
 
-Resume only from complete native state with matching data/order/optimizer/RNG.
-Total training horizon can affect scheduling. Shortening it is not equivalent
-to interrupting a longer run after a checkpoint. Deadline guards and retention
-are deployment responsibilities; this package does not delete resume files.
+## Resume and Retention
+
+Resume only from complete native state with matching optimizer, RNG,
+dataset/order and seeds. HF model exports are not native resume state.
+SAVE_DIR_ON_EXIST=stop is the safe default; set resume only after reviewing
+the intended checkpoint and run directory.
+
+Total horizon affects scheduling. Interrupting a 1000-step run after100 steps
+is not equivalent to configuring100 total steps. Deadline guards and verified
+resume retention are site responsibilities; the package does not delete
+resume files or upload model artifacts automatically unless explicitly enabled.

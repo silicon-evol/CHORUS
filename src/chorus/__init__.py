@@ -1,1 +1,1 @@
-"""CHORUS orchestration; training algorithms live in the pinned runtime."""
+"""CHORUS coverage-driven training, distillation and evaluation."""
