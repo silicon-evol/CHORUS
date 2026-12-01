@@ -14,3 +14,66 @@ The private HF releases identify four final models; they do not supply training
 data or native optimizer state. No paper metric is claimed reproduced by CPU
 tests. Ensure access to both pinned dependency repositories as well as the
 required models and data. Check their respective code/model/data license terms.
+
+## Offline Differential Checks
+
+Saved outputs can test serialization, result decoding, teacher ranking,
+testbench extraction, feedback formatting and evaluation aggregation without
+running a language model or an EDA tool. Keep recorded payloads outside Git.
+
+Run both implementations in separate CPU-only processes using the same runtime
+image and dependencies. Disable GPU visibility and network access. In baseline
+mode, supply the pre-refactor Slime and llm4cov checkouts, not the current shims.
+
+A replay fixture contains:
+- corpus_manifest.json: a files list with relative path, bytes and sha256;
+- corpus/: matching incoming/<namespace>/<job>/ request bundles and
+  results/<namespace>/<job>/ completed results, including original NPZ and audit
+  files; retain their enclosing worker transfer directory;
+- optional scalar gate logs containing the original OPD_GATE records;
+- optional evaluation JSON outputs, each accompanied by <name>.replay.json
+  containing n_samples and pad_missing_runs taken from its saved command.
+
+For each implementation, run inside the CPU-only runtime:
+
+```bash
+python scripts/replay_history.py \
+  --implementation current \
+  --corpus-manifest /fixtures/corpus_manifest.json \
+  --gate-log /fixtures/gates.log \
+  --evaluation /fixtures/cvdp.json \
+  --evaluation /fixtures/autoeval.json \
+  --output /reports/current.json
+```
+
+Repeat with --implementation baseline --baseline-runtime /baseline/slime
+--baseline-client /baseline/llm4cov and a different output path. Compare the
+jobs, scalar_gates and evaluations report sections, not implementation names
+or source hashes. Requests must match the recording byte-for-byte; altered
+prompts, mismatched jobs and incomplete results fail rather than return stale
+outputs. Verify fixture file hashes against their original archive manifests
+before replay. Reports contain counts, metrics and hashes, not generated text.
+
+A separate controlled objective probe uses recorded teacher K16 scores with a
+tiny CPU actor:
+
+```bash
+python scripts/probe_cpu_objective.py \
+  --implementation current \
+  --teacher-sidecar /fixtures/teacher_scores.npz \
+  --output /reports/current-objective.json
+```
+
+Repeat with --implementation baseline --baseline-runtime /baseline/slime.
+Compare the cases section. The probe covers RL, accepted OPD, skip, mixed and
+partially masked batches, with three Adam updates per case. GPU/distributed
+forward plumbing is substituted; the policy objective and single-rank reducer
+are real. It uses eager CPU execution, not compiled GPU kernels.
+
+These checks **do not prove full training equivalence**. Historical teacher
+requests may omit actor/rollout probabilities by design. Missing historical
+values must never be filled in and presented as recorded values. Rounded gate
+logs cannot resolve near-ties, and scalar maxima do not reconstruct a candidate
+pool. A tiny actor does not reproduce the original model, optimizer or RNG.
+Asynchronous ReAct scheduling, GPU kernels, distributed execution, checkpoint
+resume and actual EDA execution still need their own validation.
