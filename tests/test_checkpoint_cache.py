@@ -220,3 +220,37 @@ class CheckpointCache(unittest.TestCase):
         (self.native / MARKER).write_text("[]")
         with self.assertRaises(ValueError):
             verify(self.native, self.identity)
+
+    def test_external_release_directory_symlink_rejected(self):
+        external = self.root / "external_release"
+        (self.native / "release").rename(external)
+        (self.native / "release").symlink_to(external, target_is_directory=True)
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.assertFalse((self.native / MARKER).exists())
+
+    def test_native_tensor_file_symlink_rejected(self):
+        shard = self.native / "release/rank0.distcp"
+        external = self.root / "external_shard"
+        shard.rename(external)
+        shard.symlink_to(external)
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.assertTrue(external.exists())
+
+    def test_conversion_marker_symlink_rejected(self):
+        self.finish()
+        marker = self.native / MARKER
+        external = self.root / "external_marker"
+        marker.rename(external)
+        marker.symlink_to(external)
+        with self.assertRaises(ValueError):
+            verify(self.native, self.identity)
+        self.assertTrue(external.exists())
+
+    def test_shard_named_directory_is_not_a_tensor_file(self):
+        shard = self.native / "release/rank0.distcp"
+        shard.unlink()
+        shard.mkdir()
+        with self.assertRaises(ValueError):
+            self.finish()

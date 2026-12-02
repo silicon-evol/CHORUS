@@ -111,17 +111,18 @@ def source_identity(hf, converter, settings):
 
 def native_snapshot(directory):
     root = Path(directory)
+    entries = sorted(root.rglob("*"))
+    if any(p.is_symlink() or not p.resolve().is_relative_to(root.resolve()) for p in entries):
+        raise ValueError("Converted cache must be self-contained without symlinks")
     tracker = root / "latest_checkpointed_iteration.txt"
     if tracker.read_text().strip() != "release":
         raise ValueError("Converted cache must have a release tracker")
     release = root / "release"
     for name in (".metadata", "common.pt"):
         _record(release / name, root)
-    if not list(release.glob("*.distcp")):
+    if not any(p.is_file() for p in release.glob("*.distcp")):
         raise ValueError("Converted cache lacks distributed tensor shards")
-    files = sorted(p for p in root.rglob("*") if p.is_file() and p.name != MARKER)
-    if any(p.is_symlink() or not p.resolve().is_relative_to(root.resolve()) for p in files):
-        raise ValueError("Converted cache must be self-contained")
+    files = [p for p in entries if p.is_file() and p != root / MARKER]
     return [_record(p, root) for p in files]
 
 
@@ -145,6 +146,8 @@ def seal(directory, expected_identity, actual_identity):
 
 def verify(directory, identity):
     root = Path(directory)
+    if (root / MARKER).is_symlink():
+        raise ValueError("Conversion marker must not be a symlink")
     marker = json.loads((root / MARKER).read_text())
     if (not isinstance(marker, dict) or marker.get("version") != 1
             or marker.get("kind") != "chorus_hf_conversion"

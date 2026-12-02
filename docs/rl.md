@@ -56,7 +56,9 @@ and consistent tensor payload lengths. A supplied SHA256SUMS is checked too.
 Converted base-model caches are distinct from training resume checkpoints.
 Only a successful conversion can publish .chorus-conversion.json; reuse checks
 the HF payload hashes, converter source hash, conversion arguments and every
-native cache file hash. These CPU checks do not prove GPU tensor semantics.
+native cache file hash. Converted caches must be self-contained: symlinked
+files/directories and shard-named directories are rejected. These CPU checks
+do not prove GPU tensor semantics.
 
 Incomplete, changed or legacy unmarked caches are rejected, never automatically
 deleted or adopted. Preserve them and use a fresh empty RUN_DIR to rebuild from

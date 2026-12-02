@@ -9,7 +9,8 @@ container can be killed by the inherited launcher's cleanup.
 
 Verify the model exports and datasets, start both teachers, then start the
 worker. The student uses the same [validated initialization cache](rl.md#initialization-cache-integrity)
-as RL; incomplete or unmarked conversion caches are rejected without deletion. Confirm worker health, namespace and authentication before the student.
+as RL; incomplete or unmarked conversion caches are rejected without deletion.
+Confirm worker health, namespace and authentication before the student.
 Set OPD_HTTP_URL=http://worker:19090 and load the shared OPD HTTP
 credential externally. Do not publish Ray or teacher APIs on the host.
 
