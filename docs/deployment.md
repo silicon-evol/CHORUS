@@ -3,6 +3,7 @@
 The Compose reference isolates each process in its own PID namespace and uses
 an outbound-capable private bridge. It publishes no Ray, worker or teacher
 ports. Worker receives no GPU devices. GPU UUIDs are selected explicitly.
+Services run as the host output owner rather than relying on root DAC privileges.
 
 ## Prepare
 
@@ -11,6 +12,10 @@ ports. Worker receives no GPU devices. GPU UUIDs are selected explicitly.
 3. Copy configs/deployment.env.example to an absolute path outside Git.
    Set DEPLOYMENT_ENV to that same path, use a unique COMPOSE_PROJECT_NAME,
    RUN_NAMESPACE and empty RUN_DIR, and populate actual model/data paths.
+   Set RUN_UID/RUN_GID to the output of id -u/id -g. Pre-create RUN_DIR and
+   RUN_DIR/llm4cov_cache as that user; ensure the models, data, run config and
+   dedicated EDA credential are readable by that UID. Do not make model or
+   credential files world-writable. The cache bind mount refuses absent paths.
 4. Set the allocated GPU UUIDs. For RL only STUDENT_GPU0/1 are used; teacher
    fields may retain unused placeholders. Never select another user's devices.
 5. Copy configs/rl.json or configs/opd_best_skip.json to TRAIN_CONFIG_FILE,
@@ -22,6 +27,10 @@ ports. Worker receives no GPU devices. GPU UUIDs are selected explicitly.
 7. TRAIN_DATASET/EVAL_DATASET use container paths under /datasets.
    The verified student is mounted at /data/student. Resume requires a reviewed
    native checkpoint, not an HF weights-only export.
+   CodeV loading also uses the auxiliary Qwen3-Coder tokenizer from llm4cov.
+   For offline operation, prepare its trusted HF cache and mount that cache
+   read-only through a site-specific Compose override; do not mount credentials
+   or a personal SSH directory. The dataset cache above must remain writable.
 
 ```bash
 export SITE_ENV=/absolute/path/site.env
@@ -64,5 +73,5 @@ docker compose --env-file "$SITE_ENV" -f docker/compose.yaml --profile opd --pro
 Use only the unique project for this run. Preserve RUN_DIR and simulator-side
 audit results. This reference has no automatic reservation deadline: deploy a
 site-approved stop guard before leaving a long job unattended. Never restart
-past an allocation boundary. Hardware placement and real EDA need a later
-authorized end-to-end smoke.
+past an allocation boundary. Validate hardware placement and the real EDA adapter at your site; see the
+[GPU smoke scope](reproduction.md#gpu-smoke-validation-scope) for existing coverage.

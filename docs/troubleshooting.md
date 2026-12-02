@@ -22,3 +22,13 @@
   CPU imports/tests do not establish GPU binary compatibility. Validate the
   intended GPU/driver before experiments; do not independently upgrade/downgrade
   CUDA packages or suppress the metadata errors.
+
+- PCIe-only GPUs: an absent NVLink connection is supported; topology parsing
+  must return zero, not abort the shell under pipefail. An actual driver probe
+  failure is still fatal.
+- W&B login prompt: tracking defaults to explicit offline mode. Set
+  WANDB_MODE=disabled to omit tracking completely; online mode is opt-in.
+- Output/cache PermissionError: set RUN_UID/RUN_GID to the host directory owner
+  and pre-create the dedicated llm4cov cache directory. Unknown numeric UIDs
+  use the image's USER/LOGNAME for cache naming. Do not add DAC override or
+  change permissions on existing shared model assets to work around this.

@@ -77,3 +77,20 @@ logs cannot resolve near-ties, and scalar maxima do not reconstruct a candidate
 pool. A tiny actor does not reproduce the original model, optimizer or RNG.
 Asynchronous ReAct scheduling, GPU kernels, distributed execution, checkpoint
 resume and actual EDA execution still need their own validation.
+
+## GPU Smoke Validation Scope
+
+A two-H100-NVL, PCIe-only site smoke exercised the pinned runtime with
+CHORUS code, real EDA feedback and two local task rows. It initialized from
+a released Stage2 RL model, trained rollout0, saved one complete native bundle,
+loaded it with the driver starting at rollout1 and continued through rollout2.
+The resumed rollout1 produced finite loss and a nonzero gradient norm.
+Native files, optimizer/RNG payload presence and rollout cursor were checked;
+the original native bundle remained byte-identical after continuation.
+
+This is a plumbing smoke, not a fresh SFT-to-RL experiment or metric replication.
+The saved initial optimizer moments were zero, so numerical continuation of
+nonzero optimizer history was not exercised. Full OPD teacher/worker GPU
+integration, other hardware and full evaluator datasets remain separate checks.
+A successful smoke does not remove the need to verify your own EDA adapter,
+permissions, data access, GPU allocation and stop guard.

@@ -24,3 +24,10 @@ data supports running the system but does not reproduce paper numbers.
 Training seed and rollout-order seed are distinct config fields. Use
 train_seed and rollout_seed in the run config; both reach the actual runtime
 arguments. Preserve row order and both seeds when resuming.
+
+The pinned loader uses the Qwen/Qwen3-Coder-30B-A3B-Instruct tokenizer for RTL
+token counts, separately from the student tokenizer. AutoTokenizer needs only
+its tokenizer/config assets, not the auxiliary model weights. Prepare those
+assets in an accessible HF cache before an offline run; do not substitute a
+different tokenizer silently. Keep the dedicated dataset cache writable as
+described in the deployment guide.

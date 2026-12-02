@@ -2,6 +2,7 @@ name: ${COMPOSE_PROJECT_NAME:?Set a unique project name}
 x-runtime: &runtime
   image: ${CHORUS_IMAGE:-chorus:local}
   entrypoint: []
+  user: "${RUN_UID:?Set the host output owner UID}:${RUN_GID:?Set the host output owner GID}"
   cap_drop: [ALL]
   security_opt: [no-new-privileges:true]
   shm_size: 32gb
@@ -24,6 +25,11 @@ x-student: &student
     - "${DATASET_DIR:?Set the dataset directory}:/datasets:ro"
     - "${EDA_KEY_FILE:?Set the single-purpose EDA key}:/run/secrets/eda_sftp:ro"
     - "${TRAIN_CONFIG_FILE:?Set the per-run config file}:/run/config/train.json:ro"
+    - type: bind
+      source: "${RUN_DIR}/llm4cov_cache"
+      target: /root/slime/third_party/llm4cov_oss/data/cache
+      bind:
+        create_host_path: false
   deploy:
     resources:
       reservations:

@@ -190,7 +190,7 @@ export PYTHONBUFFERED=1
 export CUDA_VISIBLE_DEVICES=0,1
 
 # -------------------- topology --------------------
-NVLINK_COUNT=$(nvidia-smi topo -m 2>/dev/null | grep -o 'NV[0-9][0-9]*' | wc -l)
+NVLINK_COUNT=$(nvidia-smi topo -m 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i ~ /^NV[0-9]+$/) count++} END {print count+0}')
 HAS_NVLINK=$([ "$NVLINK_COUNT" -gt 0 ] && echo 1 || echo 0)
 
 DETECTED_GPUS=$(nvidia-smi -L 2>/dev/null | wc -l | tr -d " ")
@@ -529,7 +529,7 @@ OPTIMIZER_ARGS=(
 )
 
 # -------------------- sglang (rollout engine) --------------------
-# 2 engines, each TP=2, on the same 4 GPUs as training (--colocate).
+# One TP=2 rollout engine shares the two allocated GPUs with training (--colocate).
 SGLANG_ARGS=(
    --rollout-num-gpus-per-engine 2
    --sglang-mem-fraction-static  0.35
@@ -588,11 +588,26 @@ if [ "${OVERRIDE_OPT_PARAM_SCHEDULER}" = "1" ]; then
    echo "[run] override-opt-param-scheduler enabled: current run scheduler config overrides checkpoint scheduler metadata" | tee -a "${LOCAL_LOG}"
 fi
 
-WANDB_ARGS=(
-   --use-wandb
-   --wandb-project slime-llm4cov
-   --wandb-group qwen3-4B-2xH100
-)
+# -------------------- tracking (explicit mode) --------------------
+WANDB_ARGS=()
+case "${WANDB_MODE:-offline}" in
+    disabled) ;;
+    offline|online)
+        WANDB_ARGS=(
+            --use-wandb
+            --wandb-mode "${WANDB_MODE:-offline}"
+            --wandb-project "${WANDB_PROJECT:-chorus}"
+            --wandb-group "${WANDB_GROUP:-qwen3-4B-2xH100}"
+            --wandb-dir "${WANDB_DIR:-${RUN_DIR}/wandb}"
+        )
+        ;;
+    *)
+        echo "ERROR: WANDB_MODE must be offline, disabled, or explicitly online" >&2
+        exit 1
+        ;;
+esac
+# -------------------- artifact sync helpers --------------------
+
 
 # -------------------- sync daemon --------------------
 # A checkpoint is syncable only after both save paths have published their

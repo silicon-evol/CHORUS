@@ -37,6 +37,9 @@ ENV CHORUS_RUNTIME_ROOT=/root/slime
 ENV CHORUS_LLM4COV_ROOT=/root/slime/third_party/llm4cov_oss
 ENV PYTHONPATH=/opt/chorus/src:/root/slime:/root/Megatron-LM
 RUN pip install --no-deps --no-build-isolation -e /opt/chorus
+# Allow the site-selected unprivileged UID to reach the installed runtimes.
+RUN chmod 755 /root
+ENV HOME=/tmp/chorus-home USER=chorus LOGNAME=chorus
 WORKDIR /opt/chorus
 ENTRYPOINT []
 CMD ["/bin/bash"]
