@@ -10,9 +10,13 @@
 - CUDA, PyTorch, Megatron and other packages retain their own licenses.
 - Commercial EDA and its licenses are not distributed.
 
-A dependency license does not automatically settle licensing of new CHORUS
-files. All dependency repositories must be made accessible to intended users
-before any public release.
+CHORUS-specific additions are licensed under [Apache-2.0](LICENSE), as recorded
+in [NOTICE](NOTICE). This does not replace upstream licenses or remove their
+copyright and attribution requirements. All dependency repositories must be
+made accessible to intended users before any public release.
+
+Model weights and datasets retain their own licenses and access terms; the
+CHORUS code license does not grant redistribution rights to those assets.
 
 The policy objective and OPD helpers in src/chorus/backends and src/chorus/opd.py
 were extracted from the project-maintained Slime integration. Preserve the

@@ -1,0 +1,14 @@
+CHORUS
+Copyright 2026 CHORUS contributors
+
+CHORUS-specific additions are licensed under the Apache License, Version 2.0.
+This distribution includes integrations with modified Slime and llm4cov
+components. Their original copyright, attribution and license notices are
+retained; see THIRD_PARTY_NOTICES.md and licenses/.
+
+Slime-derived policy-objective and OPD code has been relocated into
+src/chorus/backends and src/chorus/opd.py and modified for CHORUS integration.
+These notices do not imply endorsement by upstream authors.
+
+Model weights, datasets and commercial EDA software are not covered by this
+code license. Their respective licenses and access terms apply.

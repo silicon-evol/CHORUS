@@ -28,7 +28,7 @@ RUN cd /root/slime/slime/backends/megatron_utils/kernels/int4_qat && \
 COPY requirements/runtime.txt /tmp/chorus-runtime.txt
 RUN pip install --require-hashes -r /tmp/chorus-runtime.txt && \
     pip install --no-deps --no-build-isolation -e /root/slime/third_party/llm4cov_oss
-COPY pyproject.toml README.md DEPENDENCIES.json LICENSE THIRD_PARTY_NOTICES.md /opt/chorus/
+COPY pyproject.toml README.md DEPENDENCIES.json LICENSE NOTICE THIRD_PARTY_NOTICES.md /opt/chorus/
 COPY licenses /opt/chorus/licenses
 COPY src /opt/chorus/src
 COPY scripts /opt/chorus/scripts
