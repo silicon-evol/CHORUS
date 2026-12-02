@@ -89,8 +89,22 @@ Native files, optimizer/RNG payload presence and rollout cursor were checked;
 the original native bundle remained byte-identical after continuation.
 
 This is a plumbing smoke, not a fresh SFT-to-RL experiment or metric replication.
-The saved initial optimizer moments were zero, so numerical continuation of
-nonzero optimizer history was not exercised. Full OPD teacher/worker GPU
-integration, other hardware and full evaluator datasets remain separate checks.
+A supplemental two-case smoke saved iteration1 after nonzero-gradient updates.
+Selected Adam first-moment tensors were finite and nonzero; the native bundle
+contained optimizer state, two RNG payloads and the rollout cursor. Both actors
+loaded iteration1 and continued from rollout2 with finite loss and nonzero
+gradient norm. All eight native files remained SHA-identical after continuation.
+This checks loading and continuation of nonzero optimizer history, not bitwise
+equivalence to an uninterrupted training trajectory.
+
+A separate vLLM-to-EDA evaluator smoke completed one successful four-round
+sample for one real CVDP task. Two other samples ended with truncated model
+responses; two were interrupted at the allocation stop wall. A missing writable
+intermediate-directory mount was identified and fixed, with fail-fast checks
+and CPU regressions. This partial smoke is not a complete evaluator benchmark
+or a model-quality result.
+
+Full OPD teacher/worker GPU integration, other hardware and full evaluator
+datasets remain separate checks.
 A successful smoke does not remove the need to verify your own EDA adapter,
 permissions, data access, GPU allocation and stop guard.

@@ -66,7 +66,12 @@ def main():
             parser.error("EDA_SFTP_KEY must point to a mounted credential file.")
     elif os.environ["EDA_TRANSPORT"] != "local":
         parser.error("EDA_TRANSPORT must be local or sftp.")
-    from chorus.runtime import runtime_root
+    from chorus.runtime import runtime_root, llm4cov_root
+    if evaluation:
+        intermediate = llm4cov_root() / "eda_intermediate"
+        if not intermediate.is_dir() or not os.access(intermediate, os.W_OK | os.X_OK):
+            parser.error("Mount a writable, per-run directory at " + str(intermediate)
+                         + " before evaluation; preserve it with the evaluation outputs.")
     os.environ["CHORUS_ROOT"] = str(ROOT)
     os.environ["CHORUS_RUNTIME_ROOT"] = str(runtime_root())
     os.chdir(runtime_root())

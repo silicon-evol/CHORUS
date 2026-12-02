@@ -58,6 +58,31 @@ class Execution(unittest.TestCase):
                 self.invoke(["plan", str(ROOT / "configs/rl.json"), "--execute"], env)
         execute.assert_not_called()
 
+    def test_evaluation_requires_writable_intermediate_mount(self):
+        env = {"SERVE_MODEL": "model", "EVAL_OUTPUT": "/results/run",
+               "CHORUS_DEDICATED_CONTAINER": "1", "EDA_TRANSPORT": "local",
+               "EDA_SERVER": "local", "EDA_REPO_DIR": "/eda"}
+        for present, writable in [(False, True), (True, False)]:
+            with self.subTest(present=present, writable=writable):
+                with patch("chorus.__main__.Path.exists", return_value=True), \
+                     patch("chorus.__main__.Path.is_dir", return_value=present), \
+                     patch("chorus.__main__.os.access", return_value=writable), \
+                     patch("os.execvpe") as execute:
+                    with self.assertRaises(SystemExit):
+                        self.invoke(["plan", str(ROOT / "configs/eval_cvdp.json"), "--execute"], env)
+                execute.assert_not_called()
+
+    def test_evaluation_handoff_with_writable_intermediate_mount(self):
+        env = {"SERVE_MODEL": "model", "EVAL_OUTPUT": "/results/run",
+               "CHORUS_DEDICATED_CONTAINER": "1", "EDA_TRANSPORT": "local",
+               "EDA_SERVER": "local", "EDA_REPO_DIR": "/eda"}
+        with patch("chorus.__main__.Path.exists", return_value=True), \
+             patch("chorus.__main__.Path.is_dir", return_value=True), \
+             patch("chorus.__main__.os.access", return_value=True), \
+             patch("os.chdir"), patch("os.execvpe") as execute:
+            self.invoke(["plan", str(ROOT / "configs/eval_cvdp.json"), "--execute"], env)
+        self.assertIn("batch_query_eval.py", execute.call_args.args[1][1])
+
     def test_malformed_eda_types(self):
         for result in [{"status": ""}, {"status": "success", "cov_info": None},
                        {"status": "success", "cov_info": {"summary": {}}},
